@@ -1,0 +1,59 @@
+name: Publish private Docker image
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ghcr-main
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.event.repository.private
+    uses: ./.github/workflows/ci.yml
+    with:
+      export_local: true
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cabinet-local-image
+      - name: Publish and verify the tested local image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name="${GITHUB_REPOSITORY#*/}"
+          name="${name,,}"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          endpoint="https://api.github.com/users/$GITHUB_REPOSITORY_OWNER/packages/container/$name"
+          visibility() {
+            curl -sS -o package.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "$endpoint"
+          }
+          case "$(visibility)" in
+            404) ;;
+            200) jq -e '.visibility=="private"' package.json ;;
+            *) exit 1 ;;
+          esac
+          docker load -i local.tar
+          src="cabinet-local:$GITHUB_SHA"
+          test "$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$src")" = "$GITHUB_SHA"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker tag "$src" "$image:sha-$GITHUB_SHA"
+          docker push "$image:sha-$GITHUB_SHA"
+          for i in {1..10}; do
+            if [[ "$(visibility)" == 200 ]]; then break; fi
+            sleep 3
+          done
+          jq -e '.visibility=="private"' package.json
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          docker tag "$src" "$image:latest"
+          docker push "$image:latest"
+          docker pull "$image:latest"
+          test "$(docker inspect -f '{{.Id}}' "$image:latest")" = "$(docker inspect -f '{{.Id}}' "$src")"
+          docker inspect -f '{{index .RepoDigests 0}}' "$image:latest" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 HOME = Path(__file__).resolve().parent
+DATA = Path(os.getenv("CABINET_DATA_DIR", HOME)).resolve()
 
 
 def config(home=HOME, sim=False):

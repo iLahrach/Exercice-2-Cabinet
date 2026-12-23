@@ -153,7 +153,7 @@ def main():
     from whatsapp import Gateway
 
     from .service import registry
-    from .settings import HOME, config
+    from .settings import DATA, HOME, config
 
     parser = argparse.ArgumentParser()
     parser.add_argument("patient")
@@ -161,7 +161,7 @@ def main():
     args = parser.parse_args()
     load_dotenv(HOME / ".env", encoding="utf-8-sig")
     with closing(
-        sqlite3.connect((HOME / "dispatch.db").as_uri() + "?mode=rw", uri=True)
+        sqlite3.connect((DATA / "dispatch.db").as_uri() + "?mode=rw", uri=True)
     ) as db:
         with db:
             db.execute("BEGIN IMMEDIATE")

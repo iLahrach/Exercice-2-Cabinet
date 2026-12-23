@@ -10,7 +10,7 @@ from whatsapp import Gateway, signed, verify
 from . import inbound, pairing
 from .medical import update_status
 from .service import handle, registry, setup
-from .settings import HOME, config
+from .settings import DATA, HOME, config
 
 
 def statuses(path, cfg, line, receipts):
@@ -22,7 +22,7 @@ def statuses(path, cfg, line, receipts):
 
 
 def build(home=HOME, gateway=Gateway):
-    db = home / "dispatch.db"
+    db = (DATA if home == HOME else home) / "dispatch.db"
 
     @asynccontextmanager
     async def lifespan(app):

@@ -1,0 +1,36 @@
+name: cabinet-demo
+x-app: &app
+  image: ghcr.io/ilahrach/exercice-2-cabinet:${DEMO_TAG:-latest}
+  platform: linux/amd64
+  env_file:
+    - path: ./cabinet_app/.env
+      required: false
+  volumes:
+    - data:/data
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+  init: true
+services:
+  webhook:
+    <<: *app
+    ports: ["127.0.0.1:18879:8080"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import http.client as h; c=h.HTTPConnection('127.0.0.1',8080,timeout=3); c.request('GET','/webhook'); assert c.getresponse().status==403"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  dashboard:
+    <<: *app
+    depends_on:
+      webhook:
+        condition: service_healthy
+    command: ["uvicorn", "cabinet_app.dashboard:app", "--host", "0.0.0.0", "--port", "18791", "--no-access-log"]
+    ports: ["127.0.0.1:18791:18791"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; assert u.urlopen('http://127.0.0.1:18791/',timeout=3).status==200"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+volumes:
+  data:

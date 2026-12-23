@@ -85,7 +85,7 @@ if cloud:
 else:
     from cabinet_app.dashboard import app as private
 
-    origin = "http://127.0.0.1:8791"
+    origin = "http://127.0.0.1:" + os.getenv("CABINET_UI_PORT", "8791")
     with TestClient(private, base_url=origin, headers={"origin": origin}) as portal:
         assert portal.get("/").status_code == 200
         assert portal.post("/api/live", json={}).status_code == 401

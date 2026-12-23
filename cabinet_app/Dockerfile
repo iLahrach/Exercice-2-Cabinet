@@ -7,7 +7,8 @@ COPY cabinet_app/*.py cabinet_app/
 COPY cabinet_app/config.example.json cabinet_app/
 COPY cabinet_app/fixtures/*.pdf cabinet_app/fixtures/
 COPY cabinet_app/clinic_ui/ cabinet_app/clinic_ui/
-RUN chown demo /app/cabinet_app
+RUN install -d -m 700 -o demo /data
+ENV CABINET_DATA_DIR=/data CABINET_UI_PORT=18791
 USER demo
 ENV PYTHONDONTWRITEBYTECODE=1
 EXPOSE 8080

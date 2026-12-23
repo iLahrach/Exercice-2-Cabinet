@@ -1,6 +1,7 @@
 """Loopback-only clinic demo. Never mount on the public webhook."""
 
 import json
+import os
 import secrets
 import sqlite3
 import sys
@@ -15,13 +16,14 @@ from starlette.concurrency import run_in_threadpool
 from . import cabinet, medical
 from .cabinet import require
 from .service import registry, setup
-from .settings import HOME, config
+from .settings import DATA, HOME, config
 
-ROOT = HOME / ".private"
-LIVE = HOME / "dispatch.db"
+ROOT = DATA / ".private"
+LIVE = DATA / "dispatch.db"
 SIM = ROOT / "simulation.db"
 LOCK = RLock()
-ALLOWED_HOSTS = ("127.0.0.1:8791", "localhost:8791")
+UI_PORT = int(os.getenv("CABINET_UI_PORT", "8791"))
+ALLOWED_HOSTS = tuple(f"{host}:{UI_PORT}" for host in ("127.0.0.1", "localhost"))
 CODE = ROOT / "acces.txt"
 ASSETS = HOME / "clinic_ui"
 

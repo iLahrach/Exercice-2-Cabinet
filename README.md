@@ -6,6 +6,12 @@ Cette démonstration utilise exclusivement des patients et des documents fictifs
 
 [![CI](https://github.com/iLahrach/Exercice-2-Cabinet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/iLahrach/Exercice-2-Cabinet/actions/workflows/ci.yml) · [Guide technique](docs/technique.md) · [Infrastructure](infra/main.tf)
 
+## Démarrage avec Docker
+
+[Guide Docker dédié](docker/README.md) · [Fichier Compose](compose.yaml)
+
+Image privée `ghcr.io/ilahrach/exercice-2-cabinet:latest`. Le guide couvre la connexion à GHCR, le démarrage hors ligne, les volumes persistants et la configuration WhatsApp.
+
 ## Livrables
 
 | Livrable | Où le consulter |
@@ -150,4 +156,4 @@ Après chaque modification du fichier, redémarrer les processus Python concern�
 
 La [mise en production](.github/workflows/release.yml) se lance manuellement depuis `main` avec le SHA complet du commit. Consulter le [guide technique](docs/technique.md) pour les prérequis et les commandes de validation.
 
-Image du webhook depuis la racine avec `docker build -f cabinet_app/Dockerfile -t cabinet .`. Le port interne est 8080. En local, privilégier les deux processus Python afin de conserver le registre partagé entre les démarrages.
+Le [guide Docker](docker/README.md) décrit les ports et la persistance des données.

@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      export_local:
+        type: boolean
+        default: false
       export_image:
         type: boolean
         default: false
@@ -39,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -f cabinet_app/Dockerfile -t cabinet-local:$GITHUB_SHA .
+      - run: docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -f cabinet_app/Dockerfile -t cabinet-local:$GITHUB_SHA .
       - run: docker run --rm -i --network none cabinet-local:$GITHUB_SHA python - local < scripts/smoke.py
       - run: docker build -f cloud/Dockerfile -t cabinet-cloud:$GITHUB_SHA .
       - run: docker run --rm -i --network none cabinet-cloud:$GITHUB_SHA python - cloud < scripts/smoke.py
@@ -50,4 +53,12 @@ jobs:
         with:
           name: cabinet-cloud-image
           path: cloud.tar
+          retention-days: 1
+      - if: inputs.export_local && github.ref == 'refs/heads/main'
+        run: docker save cabinet-local:$GITHUB_SHA -o local.tar
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.export_local && github.ref == 'refs/heads/main'
+        with:
+          name: cabinet-local-image
+          path: local.tar
           retention-days: 1
