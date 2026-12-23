@@ -21,6 +21,12 @@ La variante Google Cloud possède sa propre image, sa base PostgreSQL 16, sa fil
 
 **Limites.** Un seul cabinet fictif. Les tests ne démontrent ni l’identité médicale ni la conformité réglementaire. Avant toute donnée réelle, valider le canal, l’authentification forte, l’isolation du lecteur PDF, la traçabilité des acteurs, le chiffrement, la rétention et la purge des copies et sauvegardes.
 
+## Contrôle des notifications WhatsApp
+
+Après vérification de la signature, [le filtre entrant](../cabinet_app/inbound.py) contrôle le compte si `WHATSAPP_BUSINESS_ACCOUNT_ID` est défini. Le service vérifie ensuite la ligne active. Un HTTP 200 indique que le serveur a traité la notification, y compris lorsqu’il l’a écartée. Seul l’historique des envois permet de vérifier la remise.
+
+Le registre associe les patients à leur téléphone. Une notification contenant uniquement `from_user_id` et `contacts.user_id` ne prouve pas le numéro. Le service ignore alors le document avant téléchargement. Il ne déduit jamais le destinataire du nom du PDF, de son contenu ou du seul patient inscrit. En local, [la vérification du téléphone](../cabinet_app/pairing.py) utilise un code aléatoire à usage unique envoyé au numéro inscrit. Le code expire après dix minutes. Seules les empreintes du code et de l’identifiant sont enregistrées pour cette association. Les champs `from_user_id` et `contacts.user_id` doivent concorder. Le lien dure une heure et dépend du compte, de la ligne, du téléphone et de l’autorisation en cours. Un changement de numéro ou la révocation de l’autorisation invalide le lien. Le destinataire reste le numéro inscrit. La variante cloud refuse toujours les documents sans numéro expéditeur.
+
 ## Chaîne de traitement cloud
 
 | Composant | Fonction et périmètre |
@@ -53,9 +59,19 @@ docker run --rm -i --network none cabinet-cloud:check python - cloud < scripts/s
 
 Sur Windows, fournir le chemin du dossier bin de PostgreSQL au script si pg_config est absent. Remplacer la redirection Bash par `Get-Content -Raw scripts/smoke.py | docker run --rm -i --network none cabinet-local:check python - local` et adapter le nom et le dernier argument pour cloud. Les installations et constructions peuvent télécharger des dépendances. L’initialisation Terraform peut utiliser un miroir local avec `-plugin-dir`.
 
-**Vérifications effectuées.** En local et sur [GitHub Actions, révision `9337f6d`](https://github.com/iLahrach/Exercice-2-Cabinet/actions/runs/51341575711), les 11 tests applicatifs, les 6 tests PostgreSQL et les 5 scénarios Terraform ont réussi. Les deux images ont été construites puis testées sans réseau. La validation locale utilise le fournisseur Google 6.50.0 en cache. Les plans de test simulent le fournisseur et ne créent aucune ressource.
+**Validation automatisée.** Les 16 tests applicatifs et les 7 tests PostgreSQL couvrent notamment les notifications incomplètes, les erreurs de ligne, la révocation et la vérification après renouvellement. Les cinq scénarios Terraform simulent le fournisseur Google. Les tests Docker vérifient les images locale et cloud sans réseau à l’exécution. Consulter [les résultats par révision](https://github.com/iLahrach/Exercice-2-Cabinet/actions/workflows/ci.yml).
 
-**Démonstration WhatsApp.** Rejet du bilan de P02 envoyé par P01, remise à P01 et contrôle des doublons. Ces essais réels ont eu lieu avant la séparation des dépôts. Pour les reproduire avec cette application autonome, suivre la [configuration WhatsApp](../README.md#connecter-whatsapp). La CI utilise des échanges simulés.
+### Recette WhatsApp réelle sur la version autonome
+
+Le test a utilisé des documents fictifs. Meta a transmis un identifiant utilisateur sans numéro de téléphone. Le patient a répondu au code reçu sur le numéro inscrit. Le cabinet a ensuite traité quatre documents dans la même conversation.
+
+| Document reçu | Décision constatée | Ordonnances envoyées |
+| --- | --- | --- |
+| Premier bilan de P01 | Autorisation active et dossier concordant | 1 |
+| Bilan de P02 envoyé par P01 | Bilan non conforme | 0 |
+| Deux nouvelles copies du bilan de P01 | Deux doublons bloqués | 0 |
+
+Meta a indiqué `delivered`. Le destinataire a confirmé avoir reçu une seule copie du bon PDF. Cette recette a précédé le durcissement du contrôle après téléchargement et le test de renouvellement du lien. Pour la reproduire, suivre la [configuration WhatsApp](../README.md#connecter-whatsapp) avec une autorisation neuve. La CI simule les appels externes.
 
 **Limites de la validation.** Le workflow de déploiement n’a pas été lancé. Les autorisations IAM effectives, les quotas et les échanges entre services sur GCP restent à vérifier.
 

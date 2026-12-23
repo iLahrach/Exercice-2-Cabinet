@@ -40,7 +40,12 @@ class Webhook(unittest.TestCase):
     def send(self, kind, mid="event", line="1000", signed=True, **fields):
         msg = {"id": mid, "from": "33000000001", "type": kind, **fields}
         value = {"metadata": {"phone_number_id": line}, "messages": [msg]}
-        body = json.dumps({"entry": [{"changes": [{"value": value}]}]}).encode()
+        self.post_value(value, signed=signed)
+
+    def post_value(self, value, signed=True, account="8188"):
+        body = json.dumps(
+            {"entry": [{"id": account, "changes": [{"value": value}]}]}
+        ).encode()
         signature = "sha256=" + hmac.digest(b"secret", body, "sha256").hex()
         result = self.client.post(
             "/webhook",
@@ -48,6 +53,176 @@ class Webhook(unittest.TestCase):
             headers={"X-Hub-Signature-256": signature if signed else "invalid"},
         )
         self.assertEqual(result.status_code, 200 if signed else 403)
+
+    def test_unknown_scoped_sender_is_not_a_phone(self):
+        (self.home / "config.json").write_text(json.dumps(config(sim=True)))
+        msg = {
+            "type": "document",
+            "id": "evt",
+            "from_user_id": "MA.1234",
+            "document": {"id": "media", "mime_type": "application/pdf"},
+        }
+        value = {
+            "metadata": {"phone_number_id": "1000"},
+            "contacts": [{"user_id": "MA.1234", "wa_id": "33000000001"}],
+            "messages": [msg],
+        }
+        self.post_value(value)
+        self.post_value(value)
+        self.gateway.download.assert_not_called()
+        self.gateway.send.assert_not_called()
+        self.assertEqual(self.db.execute("SELECT count(*) FROM inbox").fetchone(), (0,))
+
+    def test_wrong_account_or_line(self):
+        os.environ["WHATSAPP_BUSINESS_ACCOUNT_ID"] = "8188"
+        (self.home / "config.json").write_text(json.dumps(config(sim=True)))
+        msg = {
+            "type": "document",
+            "id": "evt",
+            "from": "33000000001",
+            "document": {"id": "media", "mime_type": "application/pdf"},
+        }
+        value = {"metadata": {"phone_number_id": "1000"}, "messages": [msg]}
+        self.post_value(value, account="2221")
+        self.post_value(dict(value, metadata={"phone_number_id": "999"}))
+        self.assertFalse(self.gateway.mock_calls)
+        self.assertEqual(
+            self.db.execute("SELECT count(*) FROM events").fetchone(), (0,)
+        )
+
+    def test_malformed_batch_and_replay(self):
+        (self.home / "config.json").write_text(json.dumps(config(sim=True)))
+        self.gateway.download.return_value = (
+            HOME / "fixtures/bilan-P01.pdf"
+        ).read_bytes()
+        good = {
+            "type": "document",
+            "id": "evt",
+            "from": "33000000001",
+            "document": {"id": "media", "mime_type": "application/pdf"},
+        }
+        batch = [
+            None,
+            {},
+            dict(good, document=None),
+            dict(good, id=None),
+            dict(good, **{"from": []}),
+            good,
+            good,
+        ]
+        self.post_value(
+            {
+                "metadata": {"phone_number_id": "1000"},
+                "messages": batch,
+                "statuses": [{}, None],
+            }
+        )
+        self.gateway.download.assert_called_once_with("media")
+        self.gateway.send.assert_called_once_with(
+            "1000",
+            "33000000001",
+            None,
+            (HOME / "fixtures/ordonnance-P01.pdf").read_bytes(),
+        )
+
+    def test_relink_after_new_authorization(self):
+        from . import medical, pairing
+
+        os.environ["WHATSAPP_BUSINESS_ACCOUNT_ID"] = "8188"
+        value = {"contacts": [{"user_id": "A"}]}
+        message = {"id": "id", "from_user_id": "A", "type": "document"}
+        with self.db:
+            medical.migrate(self.db, config(sim=True))
+            rid = self.db.execute("SELECT id FROM rx WHERE pid='P01'").fetchone()[0]
+            for _ in range(2):
+                medical.activate(self.db, "P01", rid)
+                self.assertIsNone(pairing.resolve(self.db, "1000", value, message))
+                phone, code = pairing.issue(self.db, "1000", "P01")
+                pairing.resolve(
+                    self.db,
+                    "1000",
+                    value,
+                    dict(message, type="text", text={"body": code}),
+                )
+                self.assertEqual(
+                    pairing.resolve(self.db, "1000", value, message)[0], phone
+                )
+
+    def test_scoped_challenge(self):
+        from . import medical, pairing
+
+        os.environ["WHATSAPP_BUSINESS_ACCOUNT_ID"] = "8188"
+        with self.db:
+            medical.migrate(self.db, config(sim=True))
+            phone, token = pairing.issue(self.db, "1000", "P01")
+
+        def send(uid, code=None, line="1000", account="8188", contact=None, mid="evt"):
+            msg = {
+                "type": "text",
+                "from_user_id": uid,
+                "id": mid,
+                "text": {"body": code},
+            }
+            if code is None:
+                msg = {
+                    "type": "document",
+                    "id": mid,
+                    "from_user_id": uid,
+                    "document": {"id": "media", "mime_type": "application/pdf"},
+                }
+            self.post_value(
+                {
+                    "metadata": {"phone_number_id": line},
+                    "contacts": [{"user_id": contact or uid}],
+                    "messages": [msg],
+                },
+                account=account,
+            )
+
+        send("A", token, line="999")
+        send("A", token, account="2221")
+        send("A", token, contact="B")
+        send("A", "x" * 24)
+        with patch("cabinet_app.pairing.time.time", return_value=9999999999):
+            send("A", token)
+        send("A")
+        self.gateway.download.assert_not_called()
+        send("A", token)
+
+        def change_link(_):
+            with closing(sqlite3.connect(self.home / "dispatch.db")) as conn, conn:
+                conn.execute("UPDATE scoped_links SET identity=NULL")
+            return (HOME / "fixtures/bilan-P01.pdf").read_bytes()
+
+        self.gateway.download.side_effect = change_link
+        send("A", mid="changed")
+        self.gateway.send.assert_not_called()
+        self.gateway.download.reset_mock(side_effect=True)
+        with self.db:
+            phone, token = pairing.issue(self.db, "1000", "P01")
+        send("A", token)
+        send("B", token)
+        send("B")
+        self.gateway.download.assert_not_called()
+        self.gateway.download.return_value = (
+            HOME / "fixtures/bilan-P02.pdf"
+        ).read_bytes()
+        send("A", mid="cross")
+        self.gateway.send.assert_not_called()
+        self.gateway.download.return_value = (
+            HOME / "fixtures/bilan-P01.pdf"
+        ).read_bytes()
+        send("A")
+        send("A")
+        send("A", mid="repeat")
+        self.gateway.send.assert_called_once_with(
+            "1000", phone, None, (HOME / "fixtures/ordonnance-P01.pdf").read_bytes()
+        )
+        with self.db:
+            medical.revoke(self.db, "P01")
+        self.gateway.download.reset_mock()
+        send("A", mid="revoked")
+        self.gateway.download.assert_not_called()
 
     def test_boundary(self):
         result = self.client.get(

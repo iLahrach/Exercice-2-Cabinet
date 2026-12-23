@@ -5,7 +5,7 @@ import os
 from hashlib import sha256
 from uuid import uuid4
 
-from cabinet_app import medical
+from cabinet_app import inbound, medical
 from cloud import transport
 from cloud.db import connect
 from whatsapp import Gateway
@@ -28,40 +28,33 @@ def queue(db, event, channel, body):
 
 def ingest(payload):
     routes = routing()
-    for entry in payload.get("entry", []):
-        for change in entry["changes"]:
-            value = change["value"]
-            line = value.get("metadata", {}).get("phone_number_id")
-            domain = routes.get(line)
-            if not domain:
-                continue
-            with connect(domain) as db, db:
-                for msg in value.get("messages", []):
-                    if msg["type"] not in (("document",)):
-                        continue
-                    channel = line + ":" + msg["from"]
-                    # Serialize admission so sequence order agrees with commit order.
-                    db.execute(
-                        "SELECT pg_advisory_xact_lock(hashtextextended(?,0))",
-                        (channel,),
+    for line, value in inbound.values(payload):
+        domain = routes.get(line)
+        if not domain:
+            continue
+        with connect(domain) as db, db:
+            for msg in inbound.documents(value):
+                channel = line + ":" + msg["from"]
+                # Serialize admission so sequence order agrees with commit order.
+                db.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(?,0))",
+                    (channel,),
+                )
+                queue(db, line + ":" + msg["id"], channel, {"line": line, "msg": msg})
+            if domain == "dispatch":
+                for status in inbound.receipts(value):
+                    event = (
+                        "status:"
+                        + sha256(
+                            json.dumps([line, status], sort_keys=True).encode()
+                        ).hexdigest()
                     )
                     queue(
-                        db, line + ":" + msg["id"], channel, {"line": line, "msg": msg}
+                        db,
+                        event,
+                        line + ":" + status["recipient_id"],
+                        {"line": line, "status": status},
                     )
-                if domain == "dispatch":
-                    for status in value.get("statuses", []):
-                        event = (
-                            "status:"
-                            + sha256(
-                                json.dumps([line, status], sort_keys=True).encode()
-                            ).hexdigest()
-                        )
-                        queue(
-                            db,
-                            event,
-                            line + ":" + status["recipient_id"],
-                            {"line": line, "status": status},
-                        )
 
 
 def publish(domain, submit=transport.enqueue):

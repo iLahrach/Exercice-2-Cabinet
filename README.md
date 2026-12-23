@@ -12,6 +12,7 @@ Cette démonstration utilise exclusivement des patients et des documents fictifs
 | --- | --- |
 | Réception et contrôle des PDF | [Messages WhatsApp](cabinet_app/service.py) · [Identité, autorisation et doublons](cabinet_app/medical.py) |
 | Cabinet et simulateur | [Tableau de bord](cabinet_app/dashboard.py) · [PDF fictifs](cabinet_app/fixtures) |
+| Vérification du patient | [Filtre des notifications](cabinet_app/inbound.py) · [Code à usage unique](cabinet_app/pairing.py) |
 | Tests métier | [Registre et simulation](cabinet_app/test_registry.py) · [Webhook](cabinet_app/test_webhook.py) |
 | Configuration WhatsApp | [Modèle de configuration](cabinet_app/.env.example) · [Procédure de connexion](#connecter-whatsapp) |
 | Architecture GCP | [Schéma](docs/architecture.svg) · [Guide technique](docs/technique.md) · [Services Python](cloud/) |
@@ -24,14 +25,14 @@ Cette démonstration utilise exclusivement des patients et des documents fictifs
 
 | Contrôle | Résultat | Périmètre |
 | --- | --- | --- |
-| Application | 11 tests réussis | En local et sur GitHub Actions, avec échanges WhatsApp simulés |
-| [Intégration PostgreSQL](cloud/integration.py) | 6 tests réussis | Base temporaire, sans instance Cloud SQL |
+| Application | 16 tests réussis | En local, avec échanges WhatsApp simulés |
+| [Intégration PostgreSQL](cloud/integration.py) | 7 tests réussis | Base temporaire, sans instance Cloud SQL |
 | [Terraform](infra/tests/architecture.tftest.hcl) | 5 scénarios réussis | Format et configuration vérifiés, plans avec fournisseur Google simulé |
 | [Docker](scripts/smoke.py) | 2 images construites et testées | Images locale et cloud, tests sans accès réseau |
-| WhatsApp réel | Testé avant la séparation des dépôts | Rejet du bilan de P02 envoyé par P01, remise à P01 et contrôle des doublons. Démonstration autonome à reconfirmer |
+| WhatsApp réel | Livraison confirmée par Meta et le destinataire | P01 a reçu uniquement son ordonnance. Le bilan de P02 et deux doublons ont été bloqués. |
 | Déploiement GCP | Procédure proposée, non exécutée | Aucune ressource créée par la CI |
 
-[Exécution GitHub Actions de référence sur `9337f6d`](https://github.com/iLahrach/Exercice-2-Cabinet/actions/runs/51341575711) · [Commandes de validation](docs/technique.md#recette-reproductible-sans-déploiement)
+[Historique de la CI](https://github.com/iLahrach/Exercice-2-Cabinet/actions/workflows/ci.yml) · [Commandes de validation](docs/technique.md#recette-reproductible-sans-déploiement)
 
 La CI démarre sur `push`, `pull_request`, lancement manuel ou appel depuis un autre workflow. Les tâches `application` et `terraform` s’exécutent en parallèle. La tâche `images` exige la réussite des deux.
 
@@ -128,6 +129,9 @@ ngrok http 8789
 
 ### 5. Vérifier la connexion
 
+Si Meta masque le numéro et fournit seulement un identifiant utilisateur, le cabinet local refuse les documents tant que le lien avec le téléphone inscrit reste inconnu. Après vérification du numéro et de l’autorisation, un opérateur peut envoyer un code au patient fictif avec `python -m cabinet_app.pairing P01 --send`. Cette commande envoie un **vrai message WhatsApp**. Le patient doit répondre dans le même fil avec le code seul sous dix minutes, puis envoyer le bilan. Voir [les limites de cette vérification](docs/technique.md#contrôle-des-notifications-whatsapp).
+
+
 Depuis le téléphone vérifié de P01, envoyer [bilan-P01.pdf](cabinet_app/fixtures/bilan-P01.pdf) **comme document** au numéro de test Meta. Sur un dossier neuf et autorisé, vérifier la réception de l’ordonnance fictive P01 et l’historique du tableau de bord. Un second envoi du même bilan ne doit pas provoquer un second envoi automatique.
 
 | Symptôme | Vérification |
@@ -135,6 +139,7 @@ Depuis le téléphone vérifié de P01, envoyer [bilan-P01.pdf](cabinet_app/fixt
 | Meta refuse la vérification | Vérifier le port, le suffixe `/webhook` et la valeur de `VERIFY_TOKEN`. Ouvrir l’URL sans les paramètres de vérification de Meta donne normalement un HTTP 403. |
 | Vérification réussie, aucun événement | Vérifier l’abonnement à `messages`, le compte associé à l’application et le numéro de test utilisé. |
 | Signature refusée sur un POST | Reprendre le secret de la bonne application dans `META_APP_SECRET`. |
+| Webhook reçu sans dossier créé | Vérifier le compte, la ligne et la présence du numéro expéditeur. Un identifiant Meta seul ne suffit pas à identifier un patient. Voir le [contrôle des événements](cabinet_app/inbound.py). |
 | Réception sans réponse | Vérifier l’expiration du jeton, ses permissions, le Phone Number ID et le destinataire de test autorisé. |
 
 Après chaque modification du fichier, redémarrer les processus Python concernés. Les variables déjà définies dans le terminal sont prioritaires sur le fichier `.env`.

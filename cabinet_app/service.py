@@ -1,9 +1,11 @@
 import json
 import logging
+import os
 import sqlite3
+import time
 from contextlib import closing
 
-from . import medical
+from . import medical, pairing
 
 
 def setup(path):
@@ -48,6 +50,24 @@ def handle(path, cfg, line, msg, gateway):
         with db:
             db.execute("BEGIN IMMEDIATE")
             if registry(db, cfg)["doctor"] != line:
+                return
+            if (
+                "_verified_permit" in msg
+                and not db.execute(
+                    """SELECT 1 FROM persons p JOIN permits a ON a.pid=p.pid
+                    JOIN scoped_links l ON l.permit=a.id AND l.phone=p.phone
+                    WHERE p.phone=? AND a.id=? AND a.revoked IS NULL
+                    AND l.account=? AND l.line=? AND l.identity=? AND l.expires>?""",
+                    (
+                        sender,
+                        msg["_verified_permit"],
+                        os.getenv("WHATSAPP_BUSINESS_ACCOUNT_ID"),
+                        line,
+                        pairing.digest(msg["from_user_id"]),
+                        int(time.time()),
+                    ),
+                ).fetchone()
+            ):
                 return
             job = medical.receive(db, cfg, line, sender, key, raw, text)
         medical.deliver(db, job, gateway)

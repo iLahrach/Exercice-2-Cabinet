@@ -109,6 +109,20 @@ class Cloud(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text[:100])
         return r.json()
 
+    def test_unverified_document_not_queued(self):
+        with patch.object(pipeline, "queue") as queue:
+            self.send(
+                "10002",
+                {
+                    "type": "document",
+                    "id": "one",
+                    "from_user_id": "MA.123",
+                    "document": {"id": "d"},
+                },
+            )
+            self.send("10002", {"type": "document", "id": "two", "from": "33000000001"})
+            queue.assert_not_called()
+
     def test_medical(self):
         pdf = Path("cabinet_app/fixtures/ordonnance-P01.pdf").read_bytes()
         state = self.post(
