@@ -1,0 +1,4 @@
+project = "predylics-example"
+region = "europe-west1"
+image = "europe-west1-docker.pkg.dev/predylics-example/cabinet/api@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+graph_version = "v25.0"

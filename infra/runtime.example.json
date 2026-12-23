@@ -1,0 +1,19 @@
+{
+  "relay_account": "relay@demo-example.iam.gserviceaccount.com",
+  "notification_channels": [
+    "projects/demo-example/notificationChannels/123"
+  ],
+  "secret_versions": {
+    "ADMIN_DSN": "1",
+    "INBOX_DSN": "1",
+    "LINE": "1",
+    "META_APP_SECRET": "1",
+    "PUBLISH_DSN": "1",
+    "VERIFY_TOKEN": "1",
+    "WHATSAPP_TOKEN": "1",
+    "WORK_DSN": "1"
+  },
+  "doctors": [
+    "user:doctor@example.org"
+  ]
+}

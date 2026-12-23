@@ -1,0 +1,16 @@
+**
+!whatsapp.py
+!cabinet_app/
+cabinet_app/*
+!cabinet_app/requirements.txt
+!cabinet_app/*.py
+cabinet_app/test*.py
+!cabinet_app/config.example.json
+!cabinet_app/fixtures/
+cabinet_app/fixtures/*
+!cabinet_app/fixtures/*.pdf
+!cabinet_app/clinic_ui/
+cabinet_app/clinic_ui/*
+!cabinet_app/clinic_ui/index.html
+!cabinet_app/clinic_ui/ui.js
+!cabinet_app/clinic_ui/style.css

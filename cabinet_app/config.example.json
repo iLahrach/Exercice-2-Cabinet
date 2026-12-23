@@ -1,0 +1,19 @@
+{
+  "doctor": "10002",
+  "patients": {
+    "33000000001": {
+      "id": "P01",
+      "authorized": true,
+      "report": "b5b98f31b4cb1fa490f8d14857a47d59488e6208dbf71fb008555acfEEf03def",
+      "path": "fixtures/ordonnance-P01.pdf",
+      "digest": "3c92063c67e639125d4aec95f46cac02a2a81180f96dc874c8da901b2d9f48e2"
+    },
+    "33000000002": {
+      "id": "P02",
+      "authorized": true,
+      "report": "530e0710c5c2e099ef0910b388002218ef75f902cd048a6cd33ef80cbd648ddc",
+      "path": "fixtures/ordonnance-P02.pdf",
+      "digest": "11f4eb628b262afb59de1356ea1a36392d8f12fca70b53855f6f12228cba1769"
+    }
+  }
+}

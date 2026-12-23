@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 820" width="1280" height="820" role="img" aria-labelledby="name desc"><title id="name">Du bilan à la remise contrôlée</title><desc id="desc">Architecture cible, avec réception signée, stockage transactionnel dans dispatch, file et consommateur privé. La démonstration SQLite reste indépendante.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#49617c"/></marker></defs>
+<rect width="1280" height="820" fill="#f6f8fc"/><g font-family="Segoe UI,Arial,sans-serif">
+<rect x="24" y="20" width="1232" height="109" rx="13" fill="#122b42" stroke="none" stroke-width="1.5" />
+<text x="49" y="56" font-size="17" font-weight="700" fill="#90dded">02   /   CABINET</text>
+<text x="49" y="99" font-size="34" font-weight="700" fill="white">Du bilan à la remise contrôlée</text>
+<text x="838" y="58" font-size="16" font-weight="600" fill="#c8e8f6">GOOGLE CLOUD    /    CIBLE TERRAFORM</text>
+<text x="838" y="97" font-size="18" font-weight="400" fill="white">Pointillés   ·   services externes</text>
+<text x="40" y="170" font-size="16" font-weight="700" fill="#086556">01     RÉCEPTION ET ACQUITTEMENT</text>
+<rect x="40" y="190" width="242" height="109" rx="13" fill="white" stroke="#8d9cac" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="57" y="221" font-size="20" font-weight="650" fill="#34485c">WhatsApp · Meta</text>
+<text x="57" y="250" font-size="17" font-weight="400" fill="#213b50">Document ou statut</text>
+<text x="57" y="275" font-size="17" font-weight="400" fill="#213b50">POST signé</text>
+<rect x="325" y="190" width="241" height="109" rx="13" fill="white" stroke="#8d9cac" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="342" y="221" font-size="20" font-weight="650" fill="#34485c">Relais HTTPS</text>
+<text x="342" y="250" font-size="17" font-weight="400" fill="#213b50">Corps brut préservé</text>
+<text x="342" y="275" font-size="17" font-weight="400" fill="#213b50">Invocation IAM</text>
+<rect x="609" y="190" width="279" height="109" rx="13" fill="#e0f4ed" stroke="#086556" stroke-width="1.5" />
+<text x="626" y="221" font-size="20" font-weight="650" fill="#086556">Cloud Run · webhook</text>
+<text x="626" y="250" font-size="17" font-weight="400" fill="#213b50">Signature et ligne Meta</text>
+<text x="626" y="275" font-size="17" font-weight="400" fill="#213b50">Acquittement après commit</text>
+<rect x="931" y="190" width="308" height="109" rx="13" fill="#e0f4ed" stroke="#086556" stroke-width="1.5" />
+<text x="948" y="221" font-size="20" font-weight="650" fill="#086556">Cloud SQL · dispatch</text>
+<text x="948" y="250" font-size="17" font-weight="400" fill="#213b50">PostgreSQL 16 et outbox</text>
+<text x="948" y="275" font-size="17" font-weight="400" fill="#213b50">Patients, droits, tentatives</text>
+<path d="M282 244H323" stroke="#49617c" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M566 244H607" stroke="#49617c" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M888 244H929" stroke="#49617c" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<text x="40" y="351" font-size="16" font-weight="700" fill="#086556">02     TRAITEMENT ASYNCHRONE</text>
+<rect x="931" y="372" width="308" height="109" rx="13" fill="#e0f4ed" stroke="#086556" stroke-width="1.5" />
+<text x="948" y="403" font-size="20" font-weight="650" fill="#086556">Cloud Run · publication</text>
+<text x="948" y="432" font-size="17" font-weight="400" fill="#213b50">Cloud Scheduler chaque minute</text>
+<text x="948" y="457" font-size="17" font-weight="400" fill="#213b50">Une tâche par conversation</text>
+<rect x="609" y="372" width="279" height="109" rx="13" fill="#e0f4ed" stroke="#086556" stroke-width="1.5" />
+<text x="626" y="403" font-size="20" font-weight="650" fill="#086556">Cloud Tasks</text>
+<text x="626" y="432" font-size="17" font-weight="400" fill="#213b50">Référence UUID uniquement</text>
+<text x="626" y="457" font-size="17" font-weight="400" fill="#213b50">OIDC vers le worker</text>
+<rect x="325" y="372" width="241" height="109" rx="13" fill="#e0f4ed" stroke="#086556" stroke-width="1.5" />
+<text x="342" y="403" font-size="20" font-weight="650" fill="#086556">Worker médical</text>
+<text x="342" y="432" font-size="17" font-weight="400" fill="#213b50">Autorisation vérifiée</text>
+<text x="342" y="457" font-size="17" font-weight="400" fill="#213b50">Empreinte PDF vérifiée</text>
+<rect x="40" y="372" width="242" height="109" rx="13" fill="white" stroke="#8d9cac" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="57" y="403" font-size="20" font-weight="650" fill="#34485c">WhatsApp · Meta</text>
+<text x="57" y="432" font-size="17" font-weight="400" fill="#213b50">PDF au patient associé</text>
+<text x="57" y="457" font-size="17" font-weight="400" fill="#213b50">Statuts vers le webhook</text>
+<path d="M1085 299V370" stroke="#49617c" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M931 427H890" stroke="#49617c" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M609 427H568" stroke="#49617c" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M325 427H284" stroke="#49617c" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M445 372V327H968V301" stroke="#49617c" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<text x="541" y="320" font-size="15" font-weight="600" fill="#213b50">Transaction métier</text>
+<rect x="40" y="536" width="526" height="109" rx="13" fill="#e0f4ed" stroke="#086556" stroke-width="1.5" />
+<text x="57" y="567" font-size="20" font-weight="650" fill="#086556">Cloud Storage · ordonnances privées</text>
+<text x="57" y="596" font-size="17" font-weight="400" fill="#213b50">Dépôt sans écrasement et lecture par empreinte.</text>
+<text x="57" y="621" font-size="17" font-weight="400" fill="#213b50">Le worker lit le PDF avant la remise.</text>
+<path d="M446 536V483" stroke="#49617c" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<rect x="609" y="536" width="630" height="109" rx="13" fill="#e0f4ed" stroke="#086556" stroke-width="1.5" />
+<text x="626" y="567" font-size="20" font-weight="650" fill="#086556">Cloud Run · portail du cabinet</text>
+<text x="626" y="596" font-size="17" font-weight="400" fill="#213b50">Accès IAM nominatif, dépôt de version et revue des bilans.</text>
+<text x="626" y="621" font-size="17" font-weight="400" fill="#213b50">Les décisions sont enregistrées dans la base dispatch.</text>
+<path d="M609 590H568" stroke="#49617c" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M1218 536H1249V285H1241" stroke="#49617c" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<rect x="40" y="680" width="1199" height="50" rx="13" fill="#e7ecf3" stroke="none" stroke-width="1.5" />
+<text x="58" y="712" font-size="17" font-weight="700" fill="#213b50">Exploitation</text>
+<text x="205" y="712" font-size="17" font-weight="400" fill="#213b50">Secret Manager    •    Identités distinctes    •    Journalisation et alertes    •    Images immuables</text>
+<text x="42" y="776" font-size="18" font-weight="700" fill="#086556">MVP local</text>
+<text x="205" y="776" font-size="18" font-weight="400" fill="#213b50">127.0.0.1:8789   •   dispatch.db   •   cabinet privé sur 8791</text>
+</g></svg>

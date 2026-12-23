@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cabinet · Ordonnances</title><link rel="stylesheet" href="/style.css"><script defer src="/ui.js"></script></head>
+<body>
+<header><div class="wrap bar"><div class="brand"><span class="mark"></span>Cabinet</div>
+<nav><button id="patients">Patients</button><button id="inbox">Bilans reçus</button><button id="versions">Ordonnances</button><button id="sent">Envois</button><button id="journal">Journal</button></nav>
+<div class="toggle"><button id="simulation">Simulation</button><button id="live">WhatsApp</button></div></div></header>
+<main class="wrap">
+<div class="title"><div><div class="eyebrow" id="label">ESPACE DE TEST</div><h1 id="heading">Suivi des ordonnances</h1><p id="intro"></p></div>
+<div class="buttons"><button id="line" hidden>Ligne Meta</button><button id="add" class="primary">＋ Ajouter un patient</button></div></div>
+<section id="metrics"></section>
+<section class="card" id="details" hidden></section>
+<div id="panel">
+<section class="card" id="registry">
+<div class="cardtitle"><h2>Registre des patients</h2><input type="search" id="search" placeholder="Rechercher un patient" aria-label="Rechercher un patient"></div>
+<div class="scroll"><table><thead><tr><th>Patient</th><th>Autorisation</th><th>Ordonnance</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="foot"><span id="count"></span><button id="refresh">↻ Actualiser</button></div>
+</section>
+<section class="card tester" id="tester">
+<div class="cardtitle"><h2>Simuler un envoi</h2><span class="badge blue">Local</span></div>
+<p>Chaque profil possède sa propre conversation.</p>
+<form id="run">
+<label>Résultat simulé du premier envoi<select id="outcome"><option value="ok">Succès</option><option value="failed">Refus Meta</option><option value="uncertain">Délai dépassé</option></select></label>
+<label>Expéditeur<select id="sender"></select></label>
+<div id="thread"></div>
+<label>Document reçu<select id="source"></select></label>
+<label hidden id="custom">Bilan PDF<input type="file" accept="application/pdf" id="file"></label>
+<button class="primary" type="submit">Tester la transmission →</button>
+</form><div id="result" role="status"></div>
+<button id="reset" class="link">Réinitialiser les essais</button>
+</section>
+</div>
+<section class="card" id="log"><div class="cardtitle"><h2 id="logtitle">Dernières activités</h2><button id="all" class="link">Tout voir →</button></div><div id="activity"></div></section>
+<footer>Usage de démonstration · Données fictives uniquement · Aucun avis médical</footer>
+</main>
+<dialog id="dialog"><div class="cardtitle"><h2 id="dialogtitle"></h2><button id="close" aria-label="Fermer">×</button></div>
+<form id="form"><div id="fields"></div><div id="error" role="alert"></div><button id="submit" class="primary">Enregistrer</button></form></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

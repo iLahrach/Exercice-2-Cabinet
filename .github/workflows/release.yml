@@ -1,0 +1,70 @@
+name: Promote cabinet
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full commit SHA already verified on main
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: cabinet-production
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && inputs.revision == github.sha
+    uses: ./.github/workflows/ci.yml
+    with:
+      export_image: true
+  promote:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: cabinet-production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REGION: ${{ vars.GCP_REGION }}
+      PROJECT: ${{ vars.GCP_PROJECT }}
+      STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      TF_VAR_runtime: ${{ vars.RUNTIME_JSON }}
+      TF_VAR_graph_version: ${{ vars.GRAPH_VERSION }}
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.5
+          terraform_wrapper: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cabinet-cloud-image
+      - name: Check release inputs
+        run: |
+          set -eu
+          : "${REGION:?}" "${PROJECT:?}" "${STATE_BUCKET:?}" "${TF_VAR_graph_version:?}"
+          jq -e 'type == "object" and (.relay_account | length > 0) and (.notification_channels | length > 0) and (.doctors | length > 0)' <<< "$TF_VAR_runtime"
+          docker load -i cloud.tar
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOYER }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Publish tested image and promote a non-destructive plan
+        run: |
+          set -euo pipefail
+          registry="$REGION-docker.pkg.dev"
+          repo="$registry/$PROJECT/cabinet/api"
+          tag="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gcloud auth configure-docker "$registry" --quiet
+          docker tag "cabinet-cloud:$GITHUB_SHA" "$repo:$tag"
+          docker push "$repo:$tag"
+          digest=$(gcloud artifacts docker images describe "$repo:$tag" --format='value(image_summary.digest)')
+          export TF_VAR_image="$repo@$digest" TF_VAR_project="$PROJECT" TF_VAR_region="$REGION"
+          cd infra
+          printf 'terraform {\n backend "gcs" {}\n}\n' > remote.tf
+          terraform init -input=false -lockfile=readonly -backend-config="bucket=$STATE_BUCKET" -backend-config="prefix=cabinet"
+          terraform plan -input=false -out="$RUNNER_TEMP/release.tfplan"
+          terraform show -json "$RUNNER_TEMP/release.tfplan" | jq -e 'all(.resource_changes[]; (.change.actions | index("delete")) == null)'
+          terraform apply -input=false "$RUNNER_TEMP/release.tfplan"

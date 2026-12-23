@@ -1,0 +1,14 @@
+.venv/
+.private/
+config.json.*.tmp
+__pycache__/
+*.db*
+config.json
+.env*
+!.env.example
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash*.log

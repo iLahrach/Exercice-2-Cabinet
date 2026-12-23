@@ -1,0 +1,53 @@
+name: Verify cabinet
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      export_image:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r cabinet_app/requirements.txt
+      - run: python -m unittest discover -s cabinet_app -t . -v
+      - run: node --check cabinet_app/clinic_ui/ui.js
+      - run: pip install -r cloud/requirements.txt
+      - run: python scripts/check_postgres.py "$(pg_config --bindir)"
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.5
+      - run: terraform -chdir=infra fmt -recursive -check
+      - run: terraform -chdir=infra init -backend=false -input=false -lockfile=readonly
+      - run: terraform -chdir=infra validate
+      - run: terraform -chdir=infra test
+  images:
+    needs: [application, terraform]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f cabinet_app/Dockerfile -t cabinet-local:$GITHUB_SHA .
+      - run: docker run --rm -i --network none cabinet-local:$GITHUB_SHA python - local < scripts/smoke.py
+      - run: docker build -f cloud/Dockerfile -t cabinet-cloud:$GITHUB_SHA .
+      - run: docker run --rm -i --network none cabinet-cloud:$GITHUB_SHA python - cloud < scripts/smoke.py
+      - if: inputs.export_image && github.ref == 'refs/heads/main'
+        run: docker save cabinet-cloud:$GITHUB_SHA -o cloud.tar
+      - uses: actions/upload-artifact@v4
+        if: inputs.export_image && github.ref == 'refs/heads/main'
+        with:
+          name: cabinet-cloud-image
+          path: cloud.tar
+          retention-days: 1

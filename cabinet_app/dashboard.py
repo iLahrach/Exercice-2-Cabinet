@@ -1,0 +1,222 @@
+"""Loopback-only clinic demo. Never mount on the public webhook."""
+
+import json
+import secrets
+import sqlite3
+import sys
+from contextlib import asynccontextmanager, closing
+from threading import RLock
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, Response
+from starlette.concurrency import run_in_threadpool
+
+from . import cabinet, medical
+from .cabinet import require
+from .service import registry, setup
+from .settings import HOME, config
+
+ROOT = HOME / ".private"
+LIVE = HOME / "dispatch.db"
+SIM = ROOT / "simulation.db"
+LOCK = RLock()
+ALLOWED_HOSTS = ("127.0.0.1:8791", "localhost:8791")
+CODE = ROOT / "acces.txt"
+ASSETS = HOME / "clinic_ui"
+
+
+def initial(sim):
+    return config(sim=sim)
+
+
+def save(db, cfg):
+    db.execute("INSERT OR REPLACE INTO clinic_settings VALUES(1,?)", (json.dumps(cfg),))
+
+
+def build(runtime):
+    def prepare():
+        runtime.ROOT.mkdir(exist_ok=True, mode=0o700)
+        if not runtime.CODE.exists():
+            with runtime.CODE.open("x") as out:
+                out.write(secrets.token_hex(10))
+        setup(runtime.SIM)
+        with closing(sqlite3.connect(runtime.SIM)) as db, db:
+            if not db.execute("SELECT 1 FROM clinic_settings").fetchone():
+                save(db, runtime.initial(True))
+
+        for sim, path in ((True, runtime.SIM), (False, runtime.LIVE)):
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                medical.migrate(db, registry(db, runtime.initial(sim)))
+
+    def execute(sim, data):
+        path = runtime.SIM if sim else runtime.LIVE
+        action = data.get("action", "list")
+        options = None
+        if action in ("lines", "line"):
+            require(not sim, "Mode WhatsApp requis.")
+            options = cabinet.lines()
+        with LOCK, closing(sqlite3.connect(path)) as db:
+            db.execute("PRAGMA foreign_keys=ON")
+            message = ""
+            job = None
+            with db:
+                if action not in ("list", "simulate", "lines", "download"):
+                    db.execute("BEGIN IMMEDIATE")
+                cfg = registry(db, runtime.initial(sim))
+                if action == "simulate":
+                    require(sim, "Simulation uniquement.")
+                    message = cabinet.simulate(path, db, cfg, data)
+                elif action == "reset":
+                    require(sim, "Simulation uniquement.")
+                    for table in (
+                        "deliveries",
+                        "inbox",
+                        "dispatch",
+                        "events",
+                        "clinic_log",
+                    ):
+                        db.execute("DELETE FROM " + table)
+                    medical.log(db, None, "Nouvelle session")
+                    message = "Essais effacés. Patients et versions conservés."
+                elif action == "download":
+                    return cabinet.document(db, data, sim)
+                elif action == "line":
+                    line = data["line"]
+                    require(
+                        line != cfg.get("shop")
+                        and any(o["id"] == line for o in options),
+                        "Ligne Meta non disponible.",
+                    )
+                    cfg["doctor"] = line
+                    save(db, cfg)
+                    medical.log(db, None, "Ligne configurée")
+                    message = "Ligne enregistrée."
+                elif action in ("add", "edit"):
+                    cabinet.edit(db, sim, data)
+                    message = "Dossier enregistré. Toute nouvelle ordonnance doit être autorisée."
+                elif action == "reject":
+                    row = db.execute(
+                        "SELECT pid,decision FROM inbox WHERE id=?", (data["record"],)
+                    ).fetchone()
+                    require(
+                        row
+                        and row[1]
+                        in (
+                            "Non autorisé",
+                            "À vérifier",
+                            "Nouvelle autorisation requise",
+                            "Expéditeur inconnu",
+                            "Bilan non conforme",
+                        ),
+                        "Dossier déjà traité.",
+                    )
+                    db.execute(
+                        "UPDATE inbox SET decision='Rejeté' WHERE id=?",
+                        (data["record"],),
+                    )
+                    medical.log(db, row[0], "Bilan classé sans envoi")
+                elif action in ("allow", "revoke", "approve", "resend"):
+                    job = cabinet.manage(db, cfg, data)
+                else:
+                    require(action in ("list", "lines"), "Action inconnue.")
+            if job:
+                if sim:
+                    gateway = cabinet.LocalOutbox()
+                else:
+                    from whatsapp import Gateway
+
+                    gateway = Gateway()
+                try:
+                    medical.deliver(db, job, gateway)
+                    message = (
+                        "Remise locale enregistrée."
+                        if sim
+                        else "Demande acceptée par Meta."
+                    )
+                except Exception:
+                    result = db.execute(
+                        "SELECT state FROM events WHERE id=?", (job[0],)
+                    ).fetchone()
+                    message = (
+                        "Échec de transmission. Consultez les détails dans les envois."
+                        if result and result[0] == "failed"
+                        else "Envoi incertain. Vérifiez auprès du patient avant tout nouvel essai."
+                    )
+            db.execute("BEGIN")
+            return dict(cabinet.snapshot(db, cfg, sim), message=message, lines=options)
+
+    @asynccontextmanager
+    async def startup(app):
+        load_dotenv(runtime.HOME / ".env", encoding="utf-8-sig")
+        setup(runtime.LIVE)
+        prepare()
+        yield
+
+    app = FastAPI(lifespan=startup, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def local(request, call_next):
+        if request.headers.get("host") not in runtime.ALLOWED_HOSTS:
+            return Response(status_code=403)
+        if (
+            request.method == "POST"
+            and request.headers.get("origin") != "http://" + request.headers["host"]
+        ):
+            return Response(status_code=403)
+        response = await call_next(request)
+        response.headers.update(
+            {
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+            }
+        )
+        return response
+
+    @app.post("/api/{mode}")
+    async def api(mode: str, request: Request):
+        require(mode in ("simulation", "live"), "Mode inconnu.")
+        require(
+            request.headers.get("content-type") == "application/json", "JSON attendu."
+        )
+        if mode == "live" and not secrets.compare_digest(
+            request.headers.get("x-clinic-code", "").encode(), runtime.CODE.read_bytes()
+        ):
+            raise HTTPException(401, "Code du cabinet incorrect.")
+        length = request.headers.get("content-length", "")
+        require(
+            length.isdigit() and int(length) <= 5_500_000, "Fichiers trop volumineux."
+        )
+        try:
+            data = await request.json()
+            require(isinstance(data, dict), "Requête incorrecte.")
+            return await run_in_threadpool(execute, mode == "simulation", data)
+        except sqlite3.IntegrityError:
+            raise HTTPException(
+                409, "Numéro, document ou envoi déjà enregistré."
+            ) from None
+        except (AttributeError, TypeError, KeyError, ValueError, OSError):
+            raise HTTPException(
+                400, "Données invalides ou fichier inaccessible."
+            ) from None
+
+    @app.get("/")
+    def home():
+        return FileResponse(ASSETS / "index.html")
+
+    @app.get("/{asset}")
+    def asset(asset: str):
+        require(asset in ("style.css", "ui.js"), "Fichier inconnu.")
+        return FileResponse(ASSETS / asset)
+
+    return app
+
+
+app = build(sys.modules[__name__])
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8791, access_log=False)
