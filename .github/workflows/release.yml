@@ -32,12 +32,12 @@ jobs:
       TF_VAR_graph_version: ${{ vars.GRAPH_VERSION }}
       TF_IN_AUTOMATION: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.13.5
           terraform_wrapper: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cabinet-cloud-image
       - name: Check release inputs
@@ -46,11 +46,11 @@ jobs:
           : "${REGION:?}" "${PROJECT:?}" "${STATE_BUCKET:?}" "${TF_VAR_graph_version:?}"
           jq -e 'type == "object" and (.relay_account | length > 0) and (.notification_channels | length > 0) and (.doctors | length > 0)' <<< "$TF_VAR_runtime"
           docker load -i cloud.tar
-      - uses: google-github-actions/auth@v2
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ vars.WIF_PROVIDER }}
           service_account: ${{ vars.DEPLOYER }}
-      - uses: google-github-actions/setup-gcloud@v2
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Publish tested image and promote a non-destructive plan
         run: |
           set -euo pipefail

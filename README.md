@@ -1,31 +1,52 @@
-# Exercice 2 · Cabinet
+# Cabinet · Transmission d’ordonnances sur WhatsApp
 
-[Guide technique](docs/technique.md) · [Terraform](infra/main.tf) · [CI](.github/workflows/ci.yml) · [Promotion manuelle](.github/workflows/release.yml)
+Le cabinet associe un bilan PDF à l’expéditeur WhatsApp et vérifie l’autorisation du médecin avant de répondre dans la même conversation. **Le médecin choisit le PDF à transmettre.** Le service ne génère aucune prescription.
 
-![Architecture de Cabinet](docs/architecture.svg)
+Cette démonstration utilise exclusivement des patients et des documents fictifs.
 
-## Démarrage local
+[![CI](https://github.com/iLahrach/Exercice-2-Cabinet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/iLahrach/Exercice-2-Cabinet/actions/workflows/ci.yml) · [Guide technique](docs/technique.md) · [Infrastructure](infra/main.tf)
 
-Application de démonstration pour des PDF fictifs. Le webhook et le tableau de bord ont des processus distincts. Ils partagent uniquement la base du cabinet cabinet_app/dispatch.db. Le simulateur utilise cabinet_app/.private/simulation.db. Aucun modèle de langage ni service de commande requis.
+## Vérifier le projet en local
 
-Depuis le dossier contenant whatsapp.py, installer les dépendances puis tester hors ligne.
+Depuis la racine du dépôt avec **Python 3.13**, lancer les commandes suivantes. Les tests utilisent des données temporaires et fonctionnent sans compte Meta ni projet GCP.
 
 ```powershell
 python -m venv .venv
-.venv/Scripts/python -m pip install -r cabinet_app/requirements.txt
-.venv/Scripts/python -m unittest discover -s cabinet_app -t . -v
-.venv/Scripts/python -m cabinet_app.dashboard
+.venv/Scripts/Activate.ps1
+python -m pip install -r cabinet_app/requirements.txt
+python -m unittest discover -s cabinet_app -t . -v
 ```
 
-Ouvrir http://127.0.0.1:8791/ en mode Simulation. Utiliser les PDF de cabinet_app/fixtures. Le code local de ce cabinet est généré dans cabinet_app/.private/acces.txt. Ne jamais publier cette interface.
+Sur Linux ou macOS, remplacer la ligne d’activation par `source .venv/bin/activate`.
 
-Pour préparer la réception réelle, copier cabinet_app/.env.example vers cabinet_app/.env, renseigner les identifiants et démarrer le webhook dans un autre terminal avec `.venv/Scripts/python -m cabinet_app`. Seul http://127.0.0.1:8789/webhook doit être relayé par HTTPS. Les variables du processus sont prioritaires. Le registre démarre vide. Les données de config.example.json servent uniquement au simulateur. Enregistrer les patients et autoriser les ordonnances via le cabinet. La ligne enregistrée dans la base a priorité sur la configuration initiale.
+## Essayer le simulateur
 
-Pour une ligne déjà en service, prévoir la reprise des patients, des versions, des autorisations et des événements avant toute bascule. Ne jamais laisser deux consommateurs actifs sur une même ligne. Utiliser exclusivement des documents fictifs.
+Lancer `python -m cabinet_app.dashboard` puis ouvrir http://127.0.0.1:8791/ en mode **Simulation**. Le code local se trouve dans `cabinet_app/.private/acces.txt`. Garder cette interface sur la machine locale.
+
+Sélectionner **P01** et utiliser les [PDF fictifs](cabinet_app/fixtures) dans cet ordre sur une simulation neuve. Cliquer sur **Tester la transmission** à chaque étape.
+
+| Bilan déposé | Résultat attendu |
+| --- | --- |
+| `bilan-P02.pdf` | Le patient ne correspond pas. Aucun envoi. |
+| `bilan-P01.pdf` | Le simulateur enregistre une transmission de `ordonnance-P01.pdf`. |
+| Le même fichier une seconde fois | Le simulateur bloque le doublon. Le compteur reste à un. |
+
+La simulation écrit dans `cabinet_app/.private/simulation.db` et ne contacte pas WhatsApp. Un renvoi volontaire nécessite une autorisation distincte.
+
+## Connecter WhatsApp
+
+Copier `cabinet_app/.env.example` vers `cabinet_app/.env` et renseigner les identifiants Meta. Enregistrer les patients et autoriser leurs ordonnances dans le tableau de bord. Le registre réel démarre vide. La ligne enregistrée dans `cabinet_app/dispatch.db` prime sur la configuration initiale.
+
+Dans un second terminal avec le même environnement activé, lancer `python -m cabinet_app`. Relayer uniquement http://127.0.0.1:8789/webhook en HTTPS. Avant de reprendre une ligne existante, migrer les patients, les versions, les autorisations et les événements.
+
+Utiliser des valeurs distinctes pour `VERIFY_TOKEN` et `META_APP_SECRET`. Les variables du processus priment sur le fichier `.env`. Garder un seul consommateur actif par ligne WhatsApp.
+
+## Architecture cible sur Google Cloud
+
+![Architecture de cabinet](docs/architecture.svg)
+
+La [CI](.github/workflows/ci.yml) exécute les tests Python et PostgreSQL et vérifie Terraform avec un fournisseur simulé. Si ces contrôles réussissent, elle construit et teste les deux images Docker. Un push ne déploie rien.
+
+La [mise en production](.github/workflows/release.yml) se lance manuellement depuis `main` avec le SHA complet du commit. Consulter le [guide technique](docs/technique.md) pour les prérequis et les commandes de validation.
 
 Image du webhook depuis la racine avec `docker build -f cabinet_app/Dockerfile -t cabinet .`. Le port interne est 8080. En local, privilégier les deux processus Python afin de conserver le registre partagé entre les démarrages.
-
-
-## Validation de la variante Google Cloud
-
-Les sources de cette application sont autonomes. Le [guide de recette](docs/technique.md) détaille les tests PostgreSQL, les deux images Docker, la validation Terraform avec fournisseur simulé et les prérequis de mise en service. Le mode local fonctionne sans projet GCP. Les workflows de vérification ne déploient aucun service. La promotion distante nécessite un lancement manuel séparé.
