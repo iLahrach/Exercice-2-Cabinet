@@ -53,7 +53,11 @@ docker run --rm -i --network none cabinet-cloud:check python - cloud < scripts/s
 
 Sur Windows, fournir le chemin du dossier bin de PostgreSQL au script si pg_config est absent. Remplacer la redirection Bash par `Get-Content -Raw scripts/smoke.py | docker run --rm -i --network none cabinet-local:check python - local` et adapter le nom et le dernier argument pour cloud. Les installations et constructions peuvent télécharger des dépendances. L’initialisation Terraform peut utiliser un miroir local avec `-plugin-dir`.
 
-**Résultats locaux.** 11 tests applicatifs, six tests cloud et cinq scénarios de plan simulé réussis. Deux images construites et testées sans réseau à l’exécution. Le fournisseur Google 6.50.0 provient du cache local, avec verrou en lecture seule. Les appels Meta, Google et Groq sont simulés lorsqu’ils interviennent. Les droits réels, les quotas, le transport distant et l’exécution sur GitHub restent à vérifier.
+**Vérifications effectuées.** En local et sur [GitHub Actions, révision `9337f6d`](https://github.com/iLahrach/Exercice-2-Cabinet/actions/runs/51341575711), les 11 tests applicatifs, les 6 tests PostgreSQL et les 5 scénarios Terraform ont réussi. Les deux images ont été construites puis testées sans réseau. La validation locale utilise le fournisseur Google 6.50.0 en cache. Les plans de test simulent le fournisseur et ne créent aucune ressource.
+
+**Démonstration WhatsApp.** Rejet du bilan de P02 envoyé par P01, remise à P01 et contrôle des doublons. Ces essais réels ont eu lieu avant la séparation des dépôts. Pour les reproduire avec cette application autonome, suivre la [configuration WhatsApp](../README.md#connecter-whatsapp). La CI utilise des échanges simulés.
+
+**Limites de la validation.** Le workflow de déploiement n’a pas été lancé. Les autorisations IAM effectives, les quotas et les échanges entre services sur GCP restent à vérifier.
 
 ## Préparation distante proposée
 

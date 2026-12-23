@@ -6,6 +6,35 @@ Cette démonstration utilise exclusivement des patients et des documents fictifs
 
 [![CI](https://github.com/iLahrach/Exercice-2-Cabinet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/iLahrach/Exercice-2-Cabinet/actions/workflows/ci.yml) · [Guide technique](docs/technique.md) · [Infrastructure](infra/main.tf)
 
+## Livrables
+
+| Livrable | Où le consulter |
+| --- | --- |
+| Réception et contrôle des PDF | [Messages WhatsApp](cabinet_app/service.py) · [Identité, autorisation et doublons](cabinet_app/medical.py) |
+| Cabinet et simulateur | [Tableau de bord](cabinet_app/dashboard.py) · [PDF fictifs](cabinet_app/fixtures) |
+| Tests métier | [Registre et simulation](cabinet_app/test_registry.py) · [Webhook](cabinet_app/test_webhook.py) |
+| Configuration WhatsApp | [Modèle de configuration](cabinet_app/.env.example) · [Procédure de connexion](#connecter-whatsapp) |
+| Architecture GCP | [Schéma](docs/architecture.svg) · [Guide technique](docs/technique.md) · [Services Python](cloud/) |
+| Terraform | [Cloud Run et identités](infra/main.tf) · [Projet, région et image](infra/variables.tf) |
+| GitHub Actions | [Intégration continue](.github/workflows/ci.yml) · [Déploiement manuel](.github/workflows/release.yml) |
+
+## Validation
+
+**Scénario de référence.** Avec P01 comme expéditeur, le bilan de P02 est refusé. Le bilan de P01 déclenche une seule remise de l’ordonnance autorisée, même si le bilan est présenté deux fois.
+
+| Contrôle | Résultat | Périmètre |
+| --- | --- | --- |
+| Application | 11 tests réussis | En local et sur GitHub Actions, avec échanges WhatsApp simulés |
+| [Intégration PostgreSQL](cloud/integration.py) | 6 tests réussis | Base temporaire, sans instance Cloud SQL |
+| [Terraform](infra/tests/architecture.tftest.hcl) | 5 scénarios réussis | Format et configuration vérifiés, plans avec fournisseur Google simulé |
+| [Docker](scripts/smoke.py) | 2 images construites et testées | Images locale et cloud, tests sans accès réseau |
+| WhatsApp réel | Testé avant la séparation des dépôts | Rejet du bilan de P02 envoyé par P01, remise à P01 et contrôle des doublons. Démonstration autonome à reconfirmer |
+| Déploiement GCP | Procédure proposée, non exécutée | Aucune ressource créée par la CI |
+
+[Exécution GitHub Actions de référence sur `9337f6d`](https://github.com/iLahrach/Exercice-2-Cabinet/actions/runs/51341575711) · [Commandes de validation](docs/technique.md#recette-reproductible-sans-déploiement)
+
+La CI démarre sur `push`, `pull_request`, lancement manuel ou appel depuis un autre workflow. Les tâches `application` et `terraform` s’exécutent en parallèle. La tâche `images` exige la réussite des deux.
+
 ## Vérifier le projet en local
 
 Depuis la racine du dépôt avec **Python 3.13**, lancer les commandes suivantes. Les tests utilisent des données temporaires et fonctionnent sans compte Meta ni projet GCP.
@@ -113,8 +142,6 @@ Après chaque modification du fichier, redémarrer les processus Python concern�
 ## Architecture cible sur Google Cloud
 
 ![Architecture de cabinet](docs/architecture.svg)
-
-La [CI](.github/workflows/ci.yml) exécute les tests Python et PostgreSQL et vérifie Terraform avec un fournisseur simulé. Si ces contrôles réussissent, elle construit et teste les deux images Docker. Un push ne déploie rien.
 
 La [mise en production](.github/workflows/release.yml) se lance manuellement depuis `main` avec le SHA complet du commit. Consulter le [guide technique](docs/technique.md) pour les prérequis et les commandes de validation.
 
