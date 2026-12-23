@@ -4,18 +4,36 @@
 
 Docker Desktop en mode Linux ou Docker Engine avec Compose v2.24 ou plus récent suffit. L’image cible Linux AMD64. Sur ARM, prévoir une émulation AMD64. Les commandes partent de la racine du dépôt, dans le dossier contenant `compose.yaml`. Aucun projet GCP ni environnement Python local requis.
 
-## 1. Télécharger l’image privée
+## 1. Démarrer sans authentification
 
-Demander l’accès en lecture au dépôt et au paquet. Pour [se connecter à GHCR](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry), créer un jeton personnel GitHub **classic** avec `read:packages`. Remplacer `VOTRE_IDENTIFIANT` par son propre identifiant et saisir le jeton à l’invite de mot de passe. Ne jamais le placer dans le fichier WhatsApp.
+L’image est publique. Docker peut la télécharger sans compte GitHub ni jeton personnel. Pour lancer la démonstration avec Compose, cloner le dépôt ou extraire [l’archive publique](https://github.com/iLahrach/Exercice-2-Cabinet/archive/refs/heads/main.zip). Si le projet est déjà ouvert à la racine, passer directement aux commandes Compose.
 
 ```sh
-docker login ghcr.io -u VOTRE_IDENTIFIANT
+git clone https://github.com/iLahrach/Exercice-2-Cabinet.git
+cd Exercice-2-Cabinet
+```
+
+```sh
 docker compose pull
 docker compose up -d --wait
 docker compose ps
 ```
 
-Image seule avec `docker pull ghcr.io/ilahrach/exercice-2-cabinet:latest`. Pour reproduire une version précise, définir `DEMO_TAG` sur `sha-` suivi du SHA complet du commit publié avant les commandes Compose. Par défaut, Compose utilise `latest`.
+### Télécharger uniquement l’image
+
+Cette commande fonctionne depuis n’importe quel dossier, sans les sources. Elle télécharge l’image sans lancer les services.
+
+```sh
+docker pull ghcr.io/ilahrach/exercice-2-cabinet:latest
+```
+
+Le téléchargement anonyme et le test sans réseau ont réussi pour l’image suivante. Cette empreinte identifie la version vérifiée même si `latest` change.
+
+```sh
+docker pull ghcr.io/ilahrach/exercice-2-cabinet@sha256:b76b91d497bb54bccf42431d348d43e37a15762eba2834bae65755386dadd4fc
+```
+
+Pour sélectionner une version dans Compose, définir `DEMO_TAG` sur `sha-` suivi du SHA complet du commit publié avant de lancer les commandes. Par défaut, Compose utilise `latest`.
 
 ## 2. Vérifier le démarrage
 
@@ -57,7 +75,7 @@ Ne jamais ouvrir de tunnel vers le port 18791.
 
 ## 4. Arrêter ou mettre à jour
 
-`docker compose down` conserve le volume nommé et ses données. Éviter l’option `-v` qui effacerait ce volume. Une nouvelle installation ne reprend pas les bases du mode Python. Pour mettre à jour, relancer `docker compose pull` puis `docker compose up -d --wait`. Sur une machine partagée, utiliser `docker logout ghcr.io` après téléchargement.
+`docker compose down` conserve le volume nommé et ses données. Éviter l’option `-v` qui effacerait ce volume. Une nouvelle installation ne reprend pas les bases du mode Python. Pour mettre à jour, relancer `docker compose pull` puis `docker compose up -d --wait`.
 
 ## Construire depuis les sources sans accès GHCR
 
@@ -69,6 +87,8 @@ docker build --platform linux/amd64 -f cabinet_app/Dockerfile -t ghcr.io/ilahrac
 docker compose up -d --pull never --wait
 ```
 
-## Publication réservée au mainteneur
+## Vérifier l’accès public
 
-Dans **Actions → Publish private Docker image**, lancer [le workflow](../.github/workflows/docker.yml) sur `main`. La CI vérifie les tests applicatifs, PostgreSQL, Terraform et les images. Seule l’image locale testée est publiée sur GHCR avec les tags `sha-<commit>` et `latest`. La publication vérifie la visibilité privée et relit l’image. Elle ne déclenche aucun déploiement GCP.
+Dans GitHub Actions, le workflow manuel [Check GHCR access](../.github/workflows/check-package.yml) vérifie la visibilité du paquet puis lance un téléchargement avec une configuration Docker vierge. Il ne publie aucune image et ne déploie rien sur GCP.
+
+Le [workflow de publication initial](../.github/workflows/docker.yml) exige un dépôt et un paquet privés. Il reste désactivé pour ce dépôt public. Les mises à jour du code ne remplacent donc pas automatiquement l’image publiée.

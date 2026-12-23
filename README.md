@@ -10,7 +10,16 @@ Cette démonstration utilise exclusivement des patients et des documents fictifs
 
 [Guide Docker dédié](docker/README.md) · [Fichier Compose](compose.yaml)
 
-Image privée `ghcr.io/ilahrach/exercice-2-cabinet:latest`. Le guide couvre la connexion à GHCR, le démarrage hors ligne, les volumes persistants et la configuration WhatsApp.
+Image publique `ghcr.io/ilahrach/exercice-2-cabinet:latest`. Le guide couvre le téléchargement sans authentification, le démarrage hors ligne, les volumes persistants et la configuration WhatsApp.
+
+Depuis la racine du dépôt, avec Docker Compose v2.24 ou plus récent, aucune connexion à GitHub n’est nécessaire.
+
+```sh
+docker compose pull
+docker compose up -d --wait
+```
+
+Ouvrir [le simulateur local](http://127.0.0.1:18791/) et choisir **Simulation**. Aucun jeton Meta requis.
 
 ## Livrables
 
