@@ -35,11 +35,80 @@ La simulation écrit dans `cabinet_app/.private/simulation.db` et ne contacte pa
 
 ## Connecter WhatsApp
 
-Copier `cabinet_app/.env.example` vers `cabinet_app/.env` et renseigner les identifiants Meta. Enregistrer les patients et autoriser leurs ordonnances dans le tableau de bord. Le registre réel démarre vide. La ligne enregistrée dans `cabinet_app/dispatch.db` prime sur la configuration initiale.
+**Les tests hors ligne et la simulation ne demandent aucun jeton.** Suivre cette section uniquement pour échanger des messages avec un téléphone via [WhatsApp Cloud API](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/).
 
-Dans un second terminal avec le même environnement activé, lancer `python -m cabinet_app`. Relayer uniquement http://127.0.0.1:8789/webhook en HTTPS. Avant de reprendre une ligne existante, migrer les patients, les versions, les autorisations et les événements.
+### 1. Créer le fichier local
 
-Utiliser des valeurs distinctes pour `VERIFY_TOKEN` et `META_APP_SECRET`. Les variables du processus priment sur le fichier `.env`. Garder un seul consommateur actif par ligne WhatsApp.
+Depuis la racine du dépôt, copier [le modèle](cabinet_app/.env.example) une seule fois. Si le fichier existe, le modifier directement. Conserver son emplacement dans `cabinet_app/`.
+
+```powershell
+if (-not (Test-Path cabinet_app/.env)) { Copy-Item cabinet_app/.env.example cabinet_app/.env }
+notepad cabinet_app/.env
+```
+
+Sous Linux ou macOS, utiliser `cp -n cabinet_app/.env.example cabinet_app/.env` puis ouvrir le fichier dans un éditeur. Garder une variable par ligne au format `NOM=valeur`, sans virgule ni barre oblique finale. Ne jamais publier le fichier, les jetons ou les captures contenant leurs valeurs.
+
+### 2. Préparer le numéro de test Meta
+
+1. Ouvrir [Meta for Developers → Mes applications](https://developers.facebook.com/apps/). Sélectionner une application ou en créer une avec le cas d’utilisation WhatsApp et l’associer au portefeuille professionnel de test.
+2. Ouvrir **WhatsApp → API Setup** ou la page de test du cas d’utilisation WhatsApp. Dans **From**, sélectionner le numéro de test fourni par Meta.
+3. Dans **To**, ajouter son propre numéro WhatsApp avec indicatif international et saisir le code reçu. Envoyer le message de test proposé par Meta. Sa réception confirme que le téléphone est joignable. Le webhook sera vérifié à l’étape 4.
+
+### 3. Remplir `cabinet_app/.env`
+
+| Variable du modèle | Où trouver la valeur |
+| --- | --- |
+| `WHATSAPP_TOKEN` | Dans **API Setup**, cliquer sur **Generate access token**, autoriser le compte de test et copier le jeton temporaire seul, sans le préfixe `Bearer`. À expiration, le renouveler ou suivre la procédure ci-dessous. |
+| `WHATSAPP_PHONE_NUMBER_ID` | Copier **Phone number ID** sous le numéro d’envoi sélectionné dans **From**. C’est un identifiant numérique distinct du numéro affiché avec un indicatif et du numéro du destinataire. |
+| `META_APP_SECRET` | Dans la même application, ouvrir **App settings → Basic → App secret → Show** et confirmer son identité si demandé. Ce secret sert à vérifier la signature des messages entrants. |
+| `VERIFY_TOKEN` | Générer une valeur aléatoire avec la commande ci-dessous. La reporter à l’identique dans Meta lors de la vérification du webhook. Ne jamais réutiliser le secret de l’application. |
+| `GRAPH_VERSION` | Reprendre la version indiquée dans l’URL de l’exemple Meta après `graph.facebook.com/`. Conserver le préfixe `v`, par exemple `v25.0`. |
+| `WHATSAPP_BUSINESS_ACCOUNT_ID` | Copier **WhatsApp Business Account ID** (WABA ID) dans la même page de configuration WhatsApp. Le tableau de bord l’utilise pour lister les lignes disponibles. Ce compte contient la ligne identifiée par `WHATSAPP_PHONE_NUMBER_ID`. |
+
+Générer uniquement la valeur de `VERIFY_TOKEN` dans un terminal privé, puis la copier après le signe `=` et enregistrer le fichier.
+
+```shell
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+<details>
+<summary>Pour des tests répétés, obtenir un jeton d’utilisateur système</summary>
+
+1. Dans [Meta Business Settings](https://business.facebook.com/settings/), sélectionner le portefeuille qui détient le compte WhatsApp. Avec les droits d’administration, ouvrir **Users → System users** et créer ou sélectionner un utilisateur système.
+2. Dans **Assign assets**, attribuer l’application et le compte WhatsApp correspondant au WABA ID de la page de test. Vérifier les deux affectations, y compris l’accès à la ligne choisie.
+3. Cliquer sur **Generate token**, sélectionner la même application et choisir une durée disponible. Accorder `whatsapp_business_messaging` pour les messages et les médias et `whatsapp_business_management` pour consulter les lignes du compte.
+4. Enregistrer le nouveau jeton dans `WHATSAPP_TOKEN` et redémarrer les processus. Même un jeton sans échéance peut être révoqué. En cas de fuite, révoquer le jeton exposé et le remplacer.
+
+</details>
+
+### 4. Relier le webhook
+
+Lancer `python -m cabinet_app.dashboard` puis `python -m cabinet_app` dans un deuxième terminal avec le même environnement activé. Garder le tableau de bord sur http://127.0.0.1:8791/ en local.
+
+Dans le tableau de bord, quitter la simulation. Le registre réel démarre vide. Vérifier la ligne du cabinet, associer P01 au numéro WhatsApp vérifié de la personne qui teste et autoriser son ordonnance fictive. La ligne déjà enregistrée dans `cabinet_app/dispatch.db` prime sur la valeur initiale du fichier. Migrer patients, versions, autorisations et événements avant toute reprise de ligne.
+
+Dans un autre terminal, créer un tunnel HTTPS vers le port du webhook. Avec [ngrok](https://dashboard.ngrok.com/get-started/setup), installer l’agent et suivre la commande d’authentification du tableau de bord une seule fois. Le jeton ngrok reste dans la configuration de l’agent.
+
+```shell
+ngrok http 8789
+```
+
+1. Dans **WhatsApp → Configuration → Webhooks**, saisir l’adresse HTTPS publique affichée par le tunnel suivie de `/webhook`, par exemple `https://votre-domaine.ngrok-free.dev/webhook`. Elle doit atteindre `http://127.0.0.1:8789/webhook`.
+2. Dans **Verify token**, coller la valeur de `VERIFY_TOKEN`, cliquer sur **Verify and save** puis s’abonner au champ **messages** du compte WhatsApp.
+3. Garder l’application et le tunnel ouverts. Si l’adresse publique change, mettre à jour l’URL dans Meta. Sur une ligne partagée entre les exercices, changer la destination du tunnel pour tester un seul webhook à la fois. Modifier un callback existant redirige son trafic.
+
+### 5. Vérifier la connexion
+
+Depuis le téléphone vérifié de P01, envoyer [bilan-P01.pdf](cabinet_app/fixtures/bilan-P01.pdf) **comme document** au numéro de test Meta. Sur un dossier neuf et autorisé, vérifier la réception de l’ordonnance fictive P01 et l’historique du tableau de bord. Un second envoi du même bilan ne doit pas provoquer un second envoi automatique.
+
+| Symptôme | Vérification |
+| --- | --- |
+| Meta refuse la vérification | Vérifier le port, le suffixe `/webhook` et la valeur de `VERIFY_TOKEN`. Ouvrir l’URL sans les paramètres de vérification de Meta donne normalement un HTTP 403. |
+| Vérification réussie, aucun événement | Vérifier l’abonnement à `messages`, le compte associé à l’application et le numéro de test utilisé. |
+| Signature refusée sur un POST | Reprendre le secret de la bonne application dans `META_APP_SECRET`. |
+| Réception sans réponse | Vérifier l’expiration du jeton, ses permissions, le Phone Number ID et le destinataire de test autorisé. |
+
+Après chaque modification du fichier, redémarrer les processus Python concernés. Les variables déjà définies dans le terminal sont prioritaires sur le fichier `.env`.
 
 ## Architecture cible sur Google Cloud
 
