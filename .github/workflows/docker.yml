@@ -1,4 +1,4 @@
-name: Publish private Docker image
+name: Publish public Docker image
 on:
   workflow_dispatch:
 permissions:
@@ -8,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.ref == 'refs/heads/main' && github.event.repository.private
+    if: github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public'
     uses: ./.github/workflows/ci.yml
     with:
       export_local: true
@@ -30,15 +30,10 @@ jobs:
           name="${GITHUB_REPOSITORY#*/}"
           name="${name,,}"
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          endpoint="https://api.github.com/users/$GITHUB_REPOSITORY_OWNER/packages/container/$name"
-          visibility() {
-            curl -sS -o package.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "$endpoint"
+          require_public() {
+            test "$(gh api "users/$GITHUB_REPOSITORY_OWNER/packages/container/$name" --jq .visibility)" = public
           }
-          case "$(visibility)" in
-            404) ;;
-            200) jq -e '.visibility=="private"' package.json ;;
-            *) exit 1 ;;
-          esac
+          require_public
           docker load -i local.tar
           src="cabinet-local:$GITHUB_SHA"
           test "$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$src")" = "$GITHUB_SHA"
@@ -46,14 +41,16 @@ jobs:
           trap 'docker logout ghcr.io' EXIT
           docker tag "$src" "$image:sha-$GITHUB_SHA"
           docker push "$image:sha-$GITHUB_SHA"
-          for i in {1..10}; do
-            if [[ "$(visibility)" == 200 ]]; then break; fi
-            sleep 3
-          done
-          jq -e '.visibility=="private"' package.json
+          anonymous="$(mktemp -d)"
+          verify_pull() {
+            docker --config "$anonymous" pull "$image:$1"
+            test "$(docker inspect -f '{{.Id}}' "$image:$1")" = "$(docker inspect -f '{{.Id}}' "$src")"
+          }
+          verify_pull "sha-$GITHUB_SHA"
+          require_public
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           docker tag "$src" "$image:latest"
           docker push "$image:latest"
-          docker pull "$image:latest"
-          test "$(docker inspect -f '{{.Id}}' "$image:latest")" = "$(docker inspect -f '{{.Id}}' "$src")"
+          verify_pull latest
+          require_public
           docker inspect -f '{{index .RepoDigests 0}}' "$image:latest" | tee -a "$GITHUB_STEP_SUMMARY"

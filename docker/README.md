@@ -27,7 +27,7 @@ Cette commande fonctionne depuis n’importe quel dossier, sans les sources. Ell
 docker pull ghcr.io/ilahrach/exercice-2-cabinet:latest
 ```
 
-Le téléchargement anonyme et le test sans réseau ont réussi pour l’image suivante. Cette empreinte identifie la version vérifiée même si `latest` change.
+La commande suivante récupère la première version publique testée. Cette empreinte identifie la version vérifiée même si `latest` change.
 
 ```sh
 docker pull ghcr.io/ilahrach/exercice-2-cabinet@sha256:b76b91d497bb54bccf42431d348d43e37a15762eba2834bae65755386dadd4fc
@@ -91,4 +91,10 @@ docker compose up -d --pull never --wait
 
 Dans GitHub Actions, le workflow manuel [Check GHCR access](../.github/workflows/check-package.yml) vérifie la visibilité du paquet puis lance un téléchargement avec une configuration Docker vierge. Il ne publie aucune image et ne déploie rien sur GCP.
 
-Le [workflow de publication initial](../.github/workflows/docker.yml) exige un dépôt et un paquet privés. Il reste désactivé pour ce dépôt public. Les mises à jour du code ne remplacent donc pas automatiquement l’image publiée.
+## Publier une nouvelle version
+
+Depuis **Actions → Publish public Docker image → Run workflow**, sélectionner `main`. Le [workflow de publication](../.github/workflows/docker.yml) exige un dépôt public et un paquet GHCR existant et public. Il s’arrête si la visibilité ne peut pas être vérifiée.
+
+Après réussite de la CI, le workflow publie l’image locale testée sous le tag `sha-<SHA complet>`. Il vérifie le téléchargement anonyme et compare l’image obtenue à celle de la CI. Si le commit est toujours en tête de `main`, il met aussi à jour `latest` et répète le contrôle. L’empreinte de l’image figure dans le résumé de l’exécution.
+
+Un simple push ne publie aucune image. La publication Docker ne déclenche aucun déploiement GCP.
