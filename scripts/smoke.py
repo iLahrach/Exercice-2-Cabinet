@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import sys
+import warnings
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,7 +19,11 @@ os.environ.update(
     VERIFY_TOKEN="challenge",
     WHATSAPP_PHONE_NUMBER_ID="10001",
 )
-from fastapi.testclient import TestClient
+from starlette.exceptions import StarletteDeprecationWarning
+
+with warnings.catch_warnings():
+    warnings.simplefilter("error", StarletteDeprecationWarning)
+    from fastapi.testclient import TestClient
 
 cloud = sys.argv[1] == "cloud"
 if cloud:

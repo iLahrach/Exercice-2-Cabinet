@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: '3.13'
       - run: pip install -r cabinet_app/requirements.txt
-      - run: python -m unittest discover -s cabinet_app -t . -v
+      - run: python -W error:::fastapi.testclient -m unittest discover -s cabinet_app -t . -v
       - run: node --check cabinet_app/clinic_ui/ui.js
       - run: pip install -r cloud/requirements.txt
       - run: python scripts/check_postgres.py "$(pg_config --bindir)"
