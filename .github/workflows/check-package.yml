@@ -1,0 +1,22 @@
+name: Check GHCR access
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read package visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name="${GITHUB_REPOSITORY#*/}"
+          gh api "users/$GITHUB_REPOSITORY_OWNER/packages/container/${name,,}" --jq '{name,visibility,html_url}'
+      - name: Verify anonymous pull
+        run: |
+          export DOCKER_CONFIG="$(mktemp -d)"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:latest"
+          docker pull "$image"
+          docker inspect -f '{{index .RepoDigests 0}}' "$image"
