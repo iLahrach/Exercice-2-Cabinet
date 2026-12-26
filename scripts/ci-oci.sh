@@ -52,7 +52,7 @@ ssh_run() {
         -o "UserKnownHostsFile=$OCI_KNOWN_HOSTS_FILE" -o ConnectTimeout=10 "$target" "$@"
 }
 case "$mode" in
-    deploy)
+    deploy|cutover)
         [ "${OCI_SCHEMA_COMPATIBLE:-}" = true ] || { echo "Schema approval required"; exit 1; }
         image="$(sed -n 's/^image=//p' release.txt)"
         echo "$image" | grep -Eq '^[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}$'
@@ -121,8 +121,9 @@ podman compose version >/dev/null 2>&1 || {
 echo 'Podman Compose provider verified under the deployment account'
 REMOTE
         transport_stage=remote-current-health
-        ssh_run "sh -s" <<'REMOTE'
+        ssh_run "sh -s -- '$OCI_DEPLOY_PATH'" <<'REMOTE'
 set -eu
+[ ! -f "$1/state/current" ] || exit 0
 for unit in cabinet-demo.service cabinet-doctor.service cabinet-tunnel.service cabinet-public-demo.service cabinet-public-tunnel.service; do
     systemctl --user is-active --quiet "$unit" || {
         echo "::error title=OCI health::Current Cabinet service is inactive ($unit)"
@@ -149,7 +150,8 @@ transport_stage=upload-release-bundle
 run_transport scp -i "$OCI_SSH_KEY_FILE" -P "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes \
     -o "UserKnownHostsFile=$OCI_KNOWN_HOSTS_FILE" \
     scripts/deploy-oci.sh scripts/rollback-oci.sh scripts/adopt-oci.sh scripts/oci-common.sh \
-    scripts/smoke-test.sh scripts/validate-oci-compose.sh docker-compose.production.yml "$target:$remote/"
+    scripts/smoke-test.sh scripts/validate-oci-compose.sh scripts/cutover-oci.sh \
+    docker-compose.production.yml "$target:$remote/"
 transport_stage=remote-$mode
 case "$mode" in
     deploy)
@@ -158,6 +160,25 @@ case "$mode" in
         transport_stage=remote-deploy
         ssh_run "OCI_SCHEMA_COMPATIBLE=true sh '$remote/deploy-oci.sh' deploy '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN' '$image'"
         ssh_run "sh '$remote/deploy-oci.sh' verify '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN'"
+        ;;
+    cutover)
+        transport_stage=remote-compose-config
+        ssh_run "sh '$remote/validate-oci-compose.sh' '$OCI_DEPLOY_PATH' '$image'"
+        if [ -n "${OCI_WEBHOOK_HEALTH_URL:-}${OCI_PIOLET_HEALTH_URL:-}" ]; then
+            for url in "${OCI_WEBHOOK_HEALTH_URL:-}" "${OCI_PIOLET_HEALTH_URL:-}"; do
+                if ! printf '%s\n' "$url" | grep -Eq '^https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9/_-]*)?$' ||
+                    [ "$(printf '%s\n' "$url" | wc -l)" -ne 1 ]; then
+                    echo '::error title=OCI cutover::Provide both health URLs without credentials or query strings'
+                    exit 1
+                fi
+            done
+            transport_stage=remote-health-config
+            printf '%s\n' http://127.0.0.1:18879/webhook http://127.0.0.1:18881/ \
+                "$OCI_WEBHOOK_HEALTH_URL" "$OCI_PIOLET_HEALTH_URL" |
+                ssh_run "umask 077; set -C; if [ -f '$OCI_DEPLOY_PATH/checks.conf' ]; then cmp -s - '$OCI_DEPLOY_PATH/checks.conf'; else cat > '$OCI_DEPLOY_PATH/checks.conf'; fi"
+        fi
+        transport_stage=remote-cutover
+        ssh_run "OCI_SCHEMA_COMPATIBLE=true sh '$remote/cutover-oci.sh' '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN' '$image'"
         ;;
     verify) ssh_run "sh '$remote/deploy-oci.sh' verify '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN'" ;;
     rollback) ssh_run "sh '$remote/rollback-oci.sh' '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN'" ;;

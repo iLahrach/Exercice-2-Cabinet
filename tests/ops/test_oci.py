@@ -23,7 +23,10 @@ elif args[0] == "pull":
     pass
 elif args[0] == "compose":
     if "ps" in args:
-        print(args[-1])
+        if "-a" not in args:
+            print(args[-1])
+    elif "down" in args:
+        (root / "compose-down").touch()
     elif "up" in args:
         image = os.environ["CABINET_IMAGE"]
         if image == os.environ.get("FAIL_IMAGE") or (
@@ -41,6 +44,27 @@ elif args[0] == "inspect":
         print("0")
 elif args[0] == "exec":
     pass
+else:
+    sys.exit(2)
+"""
+
+SYSTEMCTL = """#!/usr/bin/env python3
+import os, sys
+from pathlib import Path
+root = Path(os.environ["FAKE_ROOT"])
+masked = root / "masked"
+operation = sys.argv[2]
+if operation == "mask":
+    masked.touch()
+elif operation == "unmask":
+    masked.unlink(missing_ok=True)
+elif operation == "start":
+    (root / "running").write_text(os.environ["OLD_IMAGE"])
+    (root / "quadlets-restored").touch()
+elif operation == "show":
+    print("masked" if "--property=LoadState" in sys.argv else "inactive")
+elif operation == "is-active":
+    sys.exit(int(masked.exists()))
 else:
     sys.exit(2)
 """
@@ -69,6 +93,7 @@ class DeploymentTests(unittest.TestCase):
         for name, text in (
             ("podman", PODMAN),
             ("curl", CURL),
+            ("systemctl", SYSTEMCTL),
             ("sleep", "#!/bin/sh\nexit 0\n"),
         ):
             path = self.bin / name
@@ -78,6 +103,7 @@ class DeploymentTests(unittest.TestCase):
         self.bundle.mkdir()
         for name in (
             "deploy-oci.sh",
+            "cutover-oci.sh",
             "rollback-oci.sh",
             "oci-common.sh",
             "smoke-test.sh",
@@ -104,6 +130,7 @@ class DeploymentTests(unittest.TestCase):
             "FAKE_ROOT": str(self.base),
             "OCI_SCHEMA_COMPATIBLE": "true",
             "OCI_MIN_FREE_KB": "0",
+            "OLD_IMAGE": OLD,
         }
 
     def run_script(self, script, *args, **env):
@@ -140,6 +167,43 @@ class DeploymentTests(unittest.TestCase):
         result = self.deploy(FAIL_HEALTH="true", FAIL_RESTORE="true")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Rollback failed", result.stdout)
+
+    def cutover(self, **env):
+        (self.root / "state" / "current").unlink()
+        return self.run_script("cutover-oci.sh", self.root, 10, NEW, **env)
+
+    def test_cutover_adopts_first_verified_snapshot(self):
+        result = self.cutover()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        snapshot = Path((self.root / "state" / "current").read_text().strip())
+        self.assertEqual((snapshot / "image").read_text().strip(), NEW)
+        self.assertTrue((self.base / "masked").exists())
+
+    def test_cutover_refuses_to_stop_quadlets_without_health_configuration(self):
+        (self.root / "checks.conf").unlink()
+        result = self.cutover()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("health-check configuration is missing", result.stdout)
+        self.assertFalse((self.base / "masked").exists())
+        self.assertEqual((self.base / "running").read_text(), OLD)
+
+    def test_cutover_restores_quadlets_after_compose_health_failure(self):
+        result = self.cutover(FAIL_HEALTH="true")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Quadlet rollback verified", result.stdout)
+        self.assertTrue((self.base / "compose-down").exists())
+        self.assertTrue((self.base / "quadlets-restored").exists())
+        self.assertFalse((self.base / "masked").exists())
+        self.assertFalse((self.root / "state" / "current").exists())
+        self.assertEqual((self.base / "running").read_text(), OLD)
+
+    def test_cutover_restores_quadlets_after_compose_startup_failure(self):
+        result = self.cutover(FAIL_IMAGE=NEW)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Quadlet rollback verified", result.stdout)
+        self.assertTrue((self.base / "compose-down").exists())
+        self.assertTrue((self.base / "quadlets-restored").exists())
+        self.assertFalse((self.root / "state" / "current").exists())
 
     def test_schema_approval_and_invalid_image_are_rejected(self):
         self.assertNotEqual(self.deploy(OCI_SCHEMA_COMPATIBLE="false").returncode, 0)

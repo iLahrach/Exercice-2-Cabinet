@@ -24,9 +24,9 @@ Create `checks.conf` in the deployment directory with four reviewed URLs, one pe
 
 ## Initial migration
 
-Use the protected workflow inspect operation to inventory services. Back up SQLite consistently and verify restoration. Confirm ports, volume mapping, proxy and PIOLET health. The repository does not contain enough verified live configuration to automate stopping the existing Quadlets safely. Prepare and review an application-specific migration through GitHub Actions after inspection. Preserve the tunnel, other applications and the previous service configuration.
+Run the protected GitHub Actions workflow with operation `cutover`. Supply the existing webhook tunnel URL ending in `/webhook` and the existing PIOLET health URL if the host lacks `checks.conf`. The workflow verifies SQLite backup restoration and validates the live environment-file references, current health and candidate Compose configuration before stopping the webhook and doctor Quadlets.
 
-After the approved Compose services are running, use the protected adopt operation with their validated immutable image reference. Adoption verifies the running image IDs, database access and endpoints and records the baseline. It does not start or stop services.
+The cutover masks those two Quadlets, starts the digest-pinned Compose services and records the baseline only after verification. On failure it removes the candidate Compose containers, unmasks and starts the original Quadlets, and verifies their health. The public demo and both tunnels keep running throughout. For a host already running Compose without a baseline, use the separate `adopt` operation.
 
 ## Routine deployment
 

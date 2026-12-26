@@ -7,7 +7,7 @@ on:
       operation:
         description: Deployment operation
         type: choice
-        options: [deploy, inspect, adopt, rollback]
+        options: [deploy, inspect, adopt, rollback, cutover]
         default: deploy
       deployment_run:
         description: Original workflow run number for rollback
@@ -17,13 +17,21 @@ on:
         description: Validated immutable image reference for adoption
         type: string
         required: false
+      webhook_health_url:
+        description: Existing tunnel webhook health URL for first cutover
+        type: string
+        required: false
+      piolet_health_url:
+        description: Existing PIOLET health URL for first cutover
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   verify:
-    if: github.event_name != 'workflow_dispatch' || inputs.operation == 'deploy'
+    if: github.event_name != 'workflow_dispatch' || inputs.operation == 'deploy' || inputs.operation == 'cutover'
     uses: ./.github/workflows/ci.yml
     with:
       export_local: true
@@ -71,7 +79,7 @@ jobs:
 
   deploy:
     needs: publish
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/github-oci-deployment'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/github-oci-deployment')
     runs-on: ubuntu-latest
     environment: cabinet-oci-production
     concurrency:
@@ -83,6 +91,9 @@ jobs:
           persist-credentials: false
       - name: Deploy and verify on OCI
         env:
+          OCI_OPERATION: ${{ inputs.operation || 'deploy' }}
+          OCI_WEBHOOK_HEALTH_URL: ${{ inputs.webhook_health_url }}
+          OCI_PIOLET_HEALTH_URL: ${{ inputs.piolet_health_url }}
           IMAGE: ${{ needs.publish.outputs.image }}
           OCI_HOST: ${{ secrets.OCI_HOST }}
           OCI_SSH_USER: ${{ secrets.OCI_SSH_USER }}
@@ -115,10 +126,10 @@ jobs:
           sh scripts/ci-oci.sh inspect
           sh scripts/ci-oci.sh backup-check
           sh scripts/ci-oci.sh prepare-compose
-          sh scripts/ci-oci.sh deploy
+          sh scripts/ci-oci.sh "$OCI_OPERATION"
 
   maintenance:
-    if: github.event_name == 'workflow_dispatch' && inputs.operation != 'deploy' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.operation != 'deploy' && inputs.operation != 'cutover' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: cabinet-oci-production
     concurrency:

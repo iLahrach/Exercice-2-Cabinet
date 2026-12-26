@@ -4,12 +4,13 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/oci-common.sh"
 # Each line is a reviewed URL. Never source this file as shell code.
 file=${1:?checks file required}
+dashboard_port=${2:-18791}
 [ "$(wc -l < "$file" | tr -d ' ')" -eq 4 ]
 webhook="$(sed -n '1p' "$file")"
 dashboard="$(sed -n '2p' "$file")"
 proxy="$(sed -n '3p' "$file")"
 peer="$(sed -n '4p' "$file")"
 check_url "$webhook" 403
-check_url "$dashboard" 200 --header 'Host: 127.0.0.1:18791'
+check_url "$dashboard" 200 --header "Host: 127.0.0.1:$dashboard_port"
 check_url "$proxy" 403
 check_url "$peer" 200
