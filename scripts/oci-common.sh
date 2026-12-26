@@ -25,10 +25,11 @@ compose() (
 check_url() (
     url=$1
     expected=$2
+    shift 2
     echo "$url" | grep -Eq '^https?://[a-zA-Z0-9.:-]+(/[a-zA-Z0-9/_-]*)?$'
     count=0
     while [ "$count" -lt 20 ]; do
-        code="$(curl --silent --output /dev/null --max-time 5 --write-out '%{http_code}' "$url" || :)"
+        code="$(curl --silent --output /dev/null --max-time 5 --write-out '%{http_code}' "$@" "$url" || :)"
         [ "$code" = "$expected" ] && return 0
         count=$((count + 1))
         sleep 2

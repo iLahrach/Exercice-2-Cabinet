@@ -10,6 +10,6 @@ dashboard="$(sed -n '2p' "$file")"
 proxy="$(sed -n '3p' "$file")"
 peer="$(sed -n '4p' "$file")"
 check_url "$webhook" 403
-check_url "$dashboard" 200
+check_url "$dashboard" 200 --header 'Host: 127.0.0.1:18791'
 check_url "$proxy" 403
 check_url "$peer" 200

@@ -130,7 +130,8 @@ for unit in cabinet-demo.service cabinet-doctor.service cabinet-tunnel.service c
     }
 done
 webhook_status=$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' http://127.0.0.1:18879/webhook)
-dashboard_status=$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' http://127.0.0.1:18881/)
+dashboard_status=$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' \
+    --header 'Host: 127.0.0.1:8791' http://127.0.0.1:18881/)
 [ "$webhook_status" = 403 ] && [ "$dashboard_status" = 200 ] || {
     echo "::error title=OCI health::Unexpected loopback status (webhook=$webhook_status dashboard=$dashboard_status)"
     exit 1
