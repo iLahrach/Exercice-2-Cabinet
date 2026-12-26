@@ -86,6 +86,7 @@ if command -v podman >/dev/null 2>&1; then
     done
 fi
 REMOTE
+        ssh_run "python3 - '$OCI_DEPLOY_PATH'" < scripts/inspect-oci-migration.py
         exit 0
         ;;
     verify|rollback) ;;
