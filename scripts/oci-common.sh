@@ -7,11 +7,16 @@ valid_image() {
 valid_root() {
     echo "$1" | grep -Eq '^/[a-zA-Z0-9_/-]+$' && [ "$1" != / ]
 }
+lock_deployment() {
+    # The old file can still be held by containers started before fd 9 was closed.
+    exec 9>"$ROOT/state/operation.lock"
+    flock -n 9 || { echo "Cabinet deployment locked"; return 1; }
+}
 oci_compose() (
     if [ -x "$ROOT/tools/compose-1.5.0/bin/podman-compose" ]; then
         export PODMAN_COMPOSE_PROVIDER="$ROOT/tools/compose-1.5.0/bin/podman-compose"
     fi
-    podman compose "$@"
+    podman compose "$@" 9>&-
 )
 compose() (
     snapshot=$1

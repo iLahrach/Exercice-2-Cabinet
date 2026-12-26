@@ -10,8 +10,7 @@ export ROOT SCRIPT_DIR
 iid=${3:?pipeline IID}
 echo "$iid" | grep -Eq '^[0-9]+$' || exit 2
 mkdir -p "$ROOT/state/snapshots"
-exec 9>"$ROOT/state/deploy.lock"
-flock -n 9 || { echo "Cabinet deployment locked"; exit 1; }
+lock_deployment
 state="$ROOT/state"
 [ -f "$state/current" ] || {
     echo "Cabinet Compose baseline is not adopted; inspect and approve migration before deployment"

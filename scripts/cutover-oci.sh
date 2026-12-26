@@ -12,8 +12,7 @@ case "$iid" in ''|*[!0-9]*) exit 2 ;; esac
 [ "${OCI_SCHEMA_COMPATIBLE:-}" = true ]
 state="$ROOT/state"
 mkdir -p "$state/snapshots"
-exec 9>"$state/deploy.lock"
-flock -n 9
+lock_deployment
 [ ! -e "$state/current" ] || {
     echo '::error title=OCI cutover::A Compose baseline already exists'
     exit 1

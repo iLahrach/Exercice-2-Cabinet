@@ -9,8 +9,7 @@ image=${2:?existing validated digest}
 valid_root "$ROOT" && valid_image "$image" || exit 2
 export ROOT SCRIPT_DIR
 mkdir -p "$ROOT/state/snapshots"
-exec 9>"$ROOT/state/deploy.lock"
-flock -n 9 || exit 1
+lock_deployment
 [ ! -e "$ROOT/state/current" ] || { echo "Already adopted"; exit 1; }
 snap="$(mktemp -d "$ROOT/state/snapshots/adopt.XXXXXXXX")"
 printf '%s\n' "$image" > "$snap/image"

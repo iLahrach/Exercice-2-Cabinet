@@ -22,6 +22,9 @@ if args[:2] == ["image", "inspect"]:
 elif args[0] == "pull":
     pass
 elif args[0] == "compose":
+    if (Path("/proc/self/fd") / "9").exists():
+        print("Compose inherited the deployment lock", file=sys.stderr)
+        sys.exit(87)
     if "ps" in args:
         if "-a" not in args:
             print(args[-1])
@@ -187,6 +190,14 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual((state / "current").read_text(), current)
         self.assertEqual((state / "previous").read_text(), previous)
         self.assertEqual((self.base / "running").read_text(), NEW)
+
+    def test_legacy_lock_does_not_block_the_new_deployment_lock(self):
+        import fcntl
+
+        with (self.root / "state" / "deploy.lock").open("w") as legacy:
+            fcntl.flock(legacy, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = self.deploy()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_startup_and_health_failures_restore_previous(self):
         for env in ({"FAIL_IMAGE": NEW}, {"FAIL_HEALTH": "true"}):

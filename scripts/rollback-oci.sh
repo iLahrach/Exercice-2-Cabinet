@@ -11,8 +11,7 @@ export ROOT SCRIPT_DIR
 mode=${3:-rollback}
 case "$mode" in rollback|locked|--check) ;; *) exit 2 ;; esac
 if [ "$mode" != locked ]; then
-    exec 9>"$ROOT/state/deploy.lock"
-    flock -n 9 || exit 1
+    lock_deployment
 fi
 state="$ROOT/state"
 current="$(cat "$state/current")"
