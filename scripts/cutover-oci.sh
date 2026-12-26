@@ -75,11 +75,26 @@ trap restore_quadlets EXIT
 trap 'exit 1' HUP INT TERM
 quadlets mask --now
 for unit in cabinet-demo.service cabinet-doctor.service; do
-    [ "$(systemctl --user show --property=LoadState --value "$unit")" = masked ]
-    [ "$(systemctl --user show --property=ActiveState --value "$unit")" = inactive ]
+    load=$(systemctl --user show --property=LoadState --value "$unit")
+    active=$(systemctl --user show --property=ActiveState --value "$unit")
+    pid=$(systemctl --user show --property=MainPID --value "$unit")
+    result=$(systemctl --user show --property=Result --value "$unit")
+    status=$(systemctl --user show --property=ExecMainStatus --value "$unit")
+    container=${unit%.service}
+    running=$(podman ps --filter "name=^${container}$" --format '{{.Names}}')
+    # Quadlet can report Podman's SIGTERM exit as a failed systemd state after removal.
+    if [ "$load" != masked ] || [ "$pid" != 0 ] || [ -n "$running" ] ||
+        { [ "$active" != inactive ] &&
+            { [ "$active" != failed ] || [ "$result" != exit-code ] || [ "$status" != 143 ]; }; }; then
+        echo "::error title=OCI cutover::Quadlet did not shut down safely ($unit, load=$load, active=$active, result=$result, exit=$status)"
+        exit 1
+    fi
 done
 compose_attempted=true
-apply_snapshot "$snap"
+apply_snapshot "$snap" || {
+    echo '::error title=OCI cutover::Candidate Compose startup or verification failed'
+    exit 1
+}
 printf '%s\n' "$snap" > "$state/current.tmp"
 mv "$state/current.tmp" "$state/current"
 trap - EXIT HUP INT TERM

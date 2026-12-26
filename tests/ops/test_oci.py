@@ -44,6 +44,9 @@ elif args[0] == "inspect":
         print("0")
 elif args[0] == "exec":
     pass
+elif args[0] == "ps":
+    if os.environ.get("QUADLET_STILL_RUNNING"):
+        print("cabinet-demo")
 else:
     sys.exit(2)
 """
@@ -62,7 +65,15 @@ elif operation == "start":
     (root / "running").write_text(os.environ["OLD_IMAGE"])
     (root / "quadlets-restored").touch()
 elif operation == "show":
-    print("masked" if "--property=LoadState" in sys.argv else "inactive")
+    value = {
+        "LoadState": "masked",
+        "ActiveState": os.environ.get("STOP_STATE", "inactive"),
+        "MainPID": "0",
+        "Result": "exit-code",
+        "ExecMainStatus": os.environ.get("STOP_STATUS", "143"),
+    }
+    prop = next(arg.split("=", 1)[1] for arg in sys.argv if arg.startswith("--property="))
+    print(value[prop])
 elif operation == "is-active":
     if sys.argv[-1] == "piolet-demo.service":
         sys.exit(int(os.environ.get("FAIL_PIOLET") == "true"))
@@ -175,11 +186,24 @@ class DeploymentTests(unittest.TestCase):
         return self.run_script("cutover-oci.sh", self.root, 10, NEW, **env)
 
     def test_cutover_adopts_first_verified_snapshot(self):
-        result = self.cutover()
+        result = self.cutover(STOP_STATE="failed", STOP_STATUS="143")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         snapshot = Path((self.root / "state" / "current").read_text().strip())
         self.assertEqual((snapshot / "image").read_text().strip(), NEW)
         self.assertTrue((self.base / "masked").exists())
+
+    def test_cutover_rejects_a_still_running_quadlet(self):
+        result = self.cutover(QUADLET_STILL_RUNNING="true")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Quadlet did not shut down safely", result.stdout)
+        self.assertIn("Quadlet rollback verified", result.stdout)
+        self.assertFalse((self.base / "compose-down").exists())
+
+    def test_cutover_rejects_an_unexpected_stop_failure(self):
+        result = self.cutover(STOP_STATE="failed", STOP_STATUS="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Quadlet did not shut down safely", result.stdout)
+        self.assertIn("Quadlet rollback verified", result.stdout)
 
     def test_cutover_checks_live_piolet_webhook_and_service(self):
         (self.root / "checks.conf").write_text(
