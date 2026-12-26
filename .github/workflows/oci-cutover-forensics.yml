@@ -36,17 +36,23 @@ jobs:
             -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$credentials/known_hosts" \
             -o ConnectTimeout=10 -- "$OCI_SSH_USER@$OCI_HOST" 'sh -s' <<'REMOTE'
           set -eu
+          uid=$(id -u)
+          since='2026-12-26 21:33:40 UTC'
+          until='2026-12-26 21:34:14 UTC'
+          systemctl --version | head -n 1
           for unit in cabinet-demo.service cabinet-doctor.service; do
             printf '%s\n' "$unit"
             systemctl --user show "$unit" -p ActiveState -p LoadState -p FragmentPath -p Result
-            journalctl --user --user-unit "$unit" --since '2026-12-26 21:33:40 UTC' \
-              --until '2026-12-26 21:34:14 UTC' --utc --no-pager -o short-iso _COMM=systemd |
-              awk '/Stopping |Stopped |Starting |Started |Failed to |Failed with result|Main process exited/ {
-                print
-              }'
+            sudo -n journalctl --system --since "$since" --until "$until" --utc \
+              --no-pager -o short-iso "_UID=$uid" "USER_UNIT=$unit" _COMM=systemd |
+              awk '/Stopping |Stopped |Starting |Started |Failed to |Failed with result|Main process exited/'
           done
           podman events --stream=false --since '2026-12-26T21:33:40Z' \
             --until '2026-12-26T21:34:14Z' --filter type=container \
             --format '{{.Name}} {{.Status}} {{.ContainerExitCode}} {{.Time}}' |
             awk '$1 ~ /^cabinet-(demo|doctor|production[-_][A-Za-z0-9_-]+)$/'
+          podman events --stream=false --since '2026-12-26T21:33:40Z' \
+            --until '2026-12-26T21:34:14Z' --filter type=network \
+            --format '{{.Name}} {{.Status}} {{.Time}}' |
+            awk '$1 ~ /^cabinet-production[-_]/'
           REMOTE
