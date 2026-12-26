@@ -141,7 +141,7 @@ echo 'Current Cabinet Quadlets and loopback endpoints verified'
 REMOTE
         exit 0
         ;;
-    verify|rollback) ;;
+    verify|rollback|rollback-check) ;;
     *) exit 2 ;;
 esac
 transport_stage=prepare-release-directory
@@ -182,5 +182,6 @@ case "$mode" in
         ;;
     verify) ssh_run "sh '$remote/deploy-oci.sh' verify '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN'" ;;
     rollback) ssh_run "sh '$remote/rollback-oci.sh' '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN'" ;;
+    rollback-check) ssh_run "sh '$remote/rollback-oci.sh' '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN' --check" ;;
     adopt) ssh_run "sh '$remote/adopt-oci.sh' '$OCI_DEPLOY_PATH' '$image'" ;;
 esac

@@ -2,11 +2,11 @@
 
 The [OCI workflow](../.github/workflows/oci-deploy.yml) is the only deployment path. It runs the reusable [verification workflow](../.github/workflows/ci.yml), builds the standalone image once, tests the image in isolation, scans its saved archive and publishes the same image to GHCR. The deployment receives the registry digest. The separate GCP release workflow remains unchanged.
 
-Pushes to main and the initial ci/github-oci-deployment branch run verification and enter the protected OCI environment. Pull requests cannot deploy. GitHub environment protection must be configured by the repository owner. The deployment script also requires explicit enablement and schema compatibility.
+Pushes to `main` and the initial deployment branch run verification. Production deployment and rollback jobs require `main` and use the `cabinet-oci-production` GitHub environment. Pull requests cannot deploy. The deployment script also requires explicit enablement and schema compatibility.
 
 ## GitHub configuration
 
-Create the environment `cabinet-oci-production` with required reviewers and allowed deployment branches. Allow the initial deployment branch only for the approved rollout. Remove it from the workflow and environment rules after migration to main.
+Configure required reviewers and allowed deployment branches in the `cabinet-oci-production` environment. The deployment and rollback workflow conditions enforce `main` independently of the environment settings.
 
 Set these environment secrets.
 

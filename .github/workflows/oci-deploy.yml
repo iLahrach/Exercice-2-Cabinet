@@ -7,10 +7,10 @@ on:
       operation:
         description: Deployment operation
         type: choice
-        options: [deploy, inspect, adopt, rollback, cutover]
+        options: [deploy, inspect, adopt, rollback, rollback-check, cutover]
         default: deploy
       deployment_run:
-        description: Original workflow run number for rollback
+        description: Current deployment workflow run number for rollback or rollback-check
         type: string
         required: false
       baseline_image:
@@ -79,7 +79,7 @@ jobs:
 
   deploy:
     needs: publish
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/github-oci-deployment')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: cabinet-oci-production
     concurrency:

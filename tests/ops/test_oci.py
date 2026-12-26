@@ -176,6 +176,18 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual((self.base / "running").read_text(), OLD)
         self.assertNotEqual(self.deploy(iid=9).returncode, 0)
 
+    def test_rollback_check_verifies_target_without_restoring_it(self):
+        self.assertEqual(self.deploy().returncode, 0)
+        state = self.root / "state"
+        current = (state / "current").read_text()
+        previous = (state / "previous").read_text()
+        result = self.run_script("rollback-oci.sh", self.root, 10, "--check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Rollback target verified", result.stdout)
+        self.assertEqual((state / "current").read_text(), current)
+        self.assertEqual((state / "previous").read_text(), previous)
+        self.assertEqual((self.base / "running").read_text(), NEW)
+
     def test_startup_and_health_failures_restore_previous(self):
         for env in ({"FAIL_IMAGE": NEW}, {"FAIL_HEALTH": "true"}):
             with self.subTest(env=env):

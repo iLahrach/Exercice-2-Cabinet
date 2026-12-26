@@ -8,7 +8,9 @@ iid=${2:?expected pipeline IID}
 valid_root "$ROOT" || exit 2
 echo "$iid" | grep -Eq '^[0-9]+$' || exit 2
 export ROOT SCRIPT_DIR
-if [ "${3:-}" != locked ]; then
+mode=${3:-rollback}
+case "$mode" in rollback|locked|--check) ;; *) exit 2 ;; esac
+if [ "$mode" != locked ]; then
     exec 9>"$ROOT/state/deploy.lock"
     flock -n 9 || exit 1
 fi
@@ -17,6 +19,15 @@ current="$(cat "$state/current")"
 [ "$(cat "$current/iid")" = "$iid" ] || { echo "Deployment superseded"; exit 1; }
 previous="$(cat "$state/previous")"
 case "$previous" in "$state"/snapshots/*) ;; *) exit 2 ;; esac
+if [ "$mode" = --check ]; then
+    image=$(cat "$previous/image")
+    valid_image "$image"
+    [ "$(podman image inspect --format '{{.Digest}}' "$image")" = "${image##*@}" ]
+    compose "$previous" config --quiet
+    verify_snapshot "$current"
+    echo "Rollback target verified and current Cabinet release healthy"
+    exit 0
+fi
 # Preserve the high-water mark after rollback to reject older pipelines.
 restored="$(mktemp -d "$state/snapshots/restore.XXXXXXXX")"
 cp "$previous/image" "$previous/compose.env" "$previous/docker-compose.production.yml" \
