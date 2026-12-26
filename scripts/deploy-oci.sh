@@ -13,6 +13,10 @@ mkdir -p "$ROOT/state/snapshots"
 exec 9>"$ROOT/state/deploy.lock"
 flock -n 9 || { echo "Cabinet deployment locked"; exit 1; }
 state="$ROOT/state"
+[ -f "$state/current" ] || {
+    echo "Cabinet Compose baseline is not adopted; inspect and approve migration before deployment"
+    exit 1
+}
 current="$(cat "$state/current")"
 case "$current" in "$state"/snapshots/*) ;; *) exit 2 ;; esac
 [ -f "$current/image" ] && [ -f "$current/iid" ]
