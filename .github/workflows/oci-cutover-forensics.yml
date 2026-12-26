@@ -37,8 +37,8 @@ jobs:
             -o ConnectTimeout=10 -- "$OCI_SSH_USER@$OCI_HOST" 'sh -s' <<'REMOTE'
           set -eu
           uid=$(id -u)
-          since='2026-12-26 21:33:40 UTC'
-          until='2026-12-26 21:34:14 UTC'
+          since='2026-12-26T21:46:35Z'
+          until='2026-12-26T21:47:14Z'
           systemctl --version | head -n 1
           for unit in cabinet-demo.service cabinet-doctor.service; do
             printf '%s\n' "$unit"
@@ -47,12 +47,22 @@ jobs:
               --no-pager -o short-iso "_UID=$uid" "USER_UNIT=$unit" _COMM=systemd |
               awk '/Stopping |Stopped |Starting |Started |Failed to |Failed with result|Main process exited/'
           done
-          podman events --stream=false --since '2026-12-26T21:33:40Z' \
-            --until '2026-12-26T21:34:14Z' --filter type=container \
+          podman events --stream=false --since "$since" \
+            --until "$until" --filter type=container \
             --format '{{.Name}} {{.Status}} {{.ContainerExitCode}} {{.Time}}' |
             awk '$1 ~ /^cabinet-(demo|doctor|production[-_][A-Za-z0-9_-]+)$/'
-          podman events --stream=false --since '2026-12-26T21:33:40Z' \
-            --until '2026-12-26T21:34:14Z' --filter type=network \
+          podman events --stream=false --since "$since" \
+            --until "$until" --filter type=network \
             --format '{{.Name}} {{.Status}} {{.Time}}' |
             awk '$1 ~ /^cabinet-production[-_]/'
+          for name in cabinet-production_webhook_1 cabinet-production_dashboard_1; do
+            printf 'Candidate journal diagnosis for %s\n' "$name"
+            sudo -n journalctl --system --since "$since" --until "$until" \
+              --no-pager -o cat "CONTAINER_NAME=$name" |
+              awk '/PermissionError|Permission denied/ {print "permission error"}
+                   /unable to open database file/ {print "SQLite open error"}
+                   /Traceback \(most recent call last\)/ {print "application traceback"}
+                   /address already in use/ {print "port binding conflict"}' |
+              sort | uniq -c
+          done
           REMOTE
