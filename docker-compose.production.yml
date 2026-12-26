@@ -15,7 +15,7 @@ services:
   dashboard:
     image: ${CABINET_IMAGE:?immutable image required}
     platform: linux/amd64
-    env_file: ${CABINET_DASHBOARD_ENV_FILE:-${CABINET_ENV_FILE:?existing private environment file required}}
+    env_file: ${CABINET_DASHBOARD_ENV_FILE:?existing private dashboard environment file required}
     environment:
       CABINET_UI_PORT: "18791"
     command: [uvicorn, "cabinet_app.dashboard:app", --host, 0.0.0.0, --port, "18791", --no-access-log]

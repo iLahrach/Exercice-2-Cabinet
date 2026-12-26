@@ -18,7 +18,7 @@ CABINET_DASHBOARD_PORT=approved-loopback-port
 
 Ports must be numeric. The named volume is external and is never removed by the pipeline. The private environment file uses the keys in [the example](../cabinet_app/.env.example).
 
-Use `cabinet-data` with host loopback ports `18879` and `18881` for the existing webhook and doctor services. Set the environment file paths from those services' Quadlet definitions on the host. The dashboard defaults to the webhook environment file when `CABINET_DASHBOARD_ENV_FILE` is unset. Preserve the separately configured public demo on port `18882` and its isolated `cabinet-public-data` volume during this cutover.
+Use `cabinet-data` with host loopback ports `18879` and `18881` for the existing webhook and doctor services. Set both environment-file paths explicitly from the Quadlet definitions. If both use the same file, set both variables to that path. Preserve the separately configured public demo on port `18882` and its isolated `cabinet-public-data` volume during this cutover.
 
 Create `checks.conf` in the deployment directory with four reviewed URLs, one per line with a final newline. They must be read-only endpoints without credentials or query strings. Expected responses are webhook without token 403, private dashboard 200, proxy webhook route without token 403 and PIOLET health 200. For the documented OCI PIOLET endpoint `http://127.0.0.1:18878/webhook`, the check instead requires an active `piolet-demo.service` and the expected unauthenticated response of 403.
 
