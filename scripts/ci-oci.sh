@@ -15,8 +15,36 @@ echo "$GITHUB_SHA" | grep -Eq '^[a-f0-9]{40}$'
 echo "$OCI_DEPLOY_RUN" | grep -Eq '^[0-9]+$'
 target="$OCI_SSH_USER@$OCI_HOST"
 remote="$OCI_DEPLOY_PATH/releases/$GITHUB_SHA"
+run_transport() {
+    errors="$(mktemp)"
+    if "$@" 2>"$errors"; then
+        rm -f "$errors"
+        return 0
+    else
+        status=$?
+    fi
+    reason="SSH or remote command failed"
+    if grep -qi 'REMOTE HOST IDENTIFICATION HAS CHANGED' "$errors"; then
+        reason="SSH host key changed"
+    elif grep -qi 'Host key verification failed\|No .* host key is known' "$errors"; then
+        reason="SSH host key verification failed"
+    elif grep -qi 'Permission denied (publickey' "$errors"; then
+        reason="SSH public-key authentication rejected"
+    elif grep -qi 'Load key\|UNPROTECTED PRIVATE KEY\|invalid format' "$errors"; then
+        reason="SSH private key could not be loaded"
+    elif grep -qi 'Could not resolve hostname' "$errors"; then
+        reason="SSH hostname resolution failed"
+    elif grep -qi 'Connection timed out\|Operation timed out' "$errors"; then
+        reason="SSH connection timed out"
+    elif grep -qi 'Connection refused' "$errors"; then
+        reason="SSH connection refused"
+    fi
+    rm -f "$errors"
+    echo "::error title=OCI transport::$reason (exit $status)"
+    return "$status"
+}
 ssh_run() {
-    ssh -i "$OCI_SSH_KEY_FILE" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+    run_transport ssh -i "$OCI_SSH_KEY_FILE" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes \
         -o "UserKnownHostsFile=$OCI_KNOWN_HOSTS_FILE" -o ConnectTimeout=10 "$target" "$@"
 }
 case "$mode" in
@@ -37,7 +65,7 @@ case "$mode" in
     *) exit 2 ;;
 esac
 ssh_run "mkdir -p '$remote'"
-scp -i "$OCI_SSH_KEY_FILE" -P "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+run_transport scp -i "$OCI_SSH_KEY_FILE" -P "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes \
     -o "UserKnownHostsFile=$OCI_KNOWN_HOSTS_FILE" \
     scripts/deploy-oci.sh scripts/rollback-oci.sh scripts/adopt-oci.sh scripts/oci-common.sh \
     scripts/smoke-test.sh docker-compose.production.yml "$target:$remote/"
