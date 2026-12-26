@@ -149,10 +149,13 @@ transport_stage=upload-release-bundle
 run_transport scp -i "$OCI_SSH_KEY_FILE" -P "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes \
     -o "UserKnownHostsFile=$OCI_KNOWN_HOSTS_FILE" \
     scripts/deploy-oci.sh scripts/rollback-oci.sh scripts/adopt-oci.sh scripts/oci-common.sh \
-    scripts/smoke-test.sh docker-compose.production.yml "$target:$remote/"
+    scripts/smoke-test.sh scripts/validate-oci-compose.sh docker-compose.production.yml "$target:$remote/"
 transport_stage=remote-$mode
 case "$mode" in
     deploy)
+        transport_stage=remote-compose-config
+        ssh_run "sh '$remote/validate-oci-compose.sh' '$OCI_DEPLOY_PATH' '$image'"
+        transport_stage=remote-deploy
         ssh_run "OCI_SCHEMA_COMPATIBLE=true sh '$remote/deploy-oci.sh' deploy '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN' '$image'"
         ssh_run "sh '$remote/deploy-oci.sh' verify '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN'"
         ;;
