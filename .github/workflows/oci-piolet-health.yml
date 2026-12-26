@@ -1,0 +1,52 @@
+name: Verify PIOLET health from OCI
+on:
+  push:
+    branches: [ci/github-oci-deployment]
+    paths: [.github/workflows/oci-piolet-health.yml]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/ci/github-oci-deployment' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: cabinet-oci-production
+    concurrency:
+      group: cabinet-oci-production
+      cancel-in-progress: false
+    steps:
+      - name: Verify the PIOLET Quadlet and unauthenticated webhook
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_SSH_USER: ${{ secrets.OCI_SSH_USER }}
+          OCI_SSH_PORT: ${{ vars.OCI_SSH_PORT }}
+          SSH_KEY: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.OCI_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${OCI_HOST:?}" "${OCI_SSH_USER:?}" "${SSH_KEY:?}" "${KNOWN_HOSTS:?}"
+          umask 077
+          credentials=$(mktemp -d)
+          trap 'rm -f "$credentials/key" "$credentials/known_hosts"; rmdir "$credentials"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$credentials/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$credentials/known_hosts"
+          ssh -i "$credentials/key" -p "${OCI_SSH_PORT:-22}" -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$credentials/known_hosts" \
+            -o ConnectTimeout=10 -- "$OCI_SSH_USER@$OCI_HOST" 'sh -s' <<'REMOTE'
+          set -eu
+          if ! systemctl --user is-active --quiet piolet-demo.service; then
+            echo '::error title=PIOLET health::piolet-demo.service is inactive or unavailable'
+            exit 1
+          fi
+          if ! status=$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' http://127.0.0.1:18878/webhook); then
+            echo '::error title=PIOLET health::The OCI loopback webhook is unreachable'
+            exit 1
+          fi
+          if [ "$status" != 403 ]; then
+            echo "::error title=PIOLET health::Expected HTTP 403 on the unauthenticated webhook, received $status"
+            exit 1
+          fi
+          echo 'PIOLET Quadlet is active and its OCI loopback webhook returned the expected HTTP 403'
+          REMOTE
