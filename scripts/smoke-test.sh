@@ -13,4 +13,9 @@ peer="$(sed -n '4p' "$file")"
 check_url "$webhook" 403
 check_url "$dashboard" 200 --header "Host: 127.0.0.1:$dashboard_port"
 check_url "$proxy" 403
-check_url "$peer" 200
+if [ "$peer" = http://127.0.0.1:18878/webhook ]; then
+    systemctl --user is-active --quiet piolet-demo.service
+    check_url "$peer" 403
+else
+    check_url "$peer" 200
+fi

@@ -64,6 +64,8 @@ elif operation == "start":
 elif operation == "show":
     print("masked" if "--property=LoadState" in sys.argv else "inactive")
 elif operation == "is-active":
+    if sys.argv[-1] == "piolet-demo.service":
+        sys.exit(int(os.environ.get("FAIL_PIOLET") == "true"))
     sys.exit(int(masked.exists()))
 else:
     sys.exit(2)
@@ -178,6 +180,16 @@ class DeploymentTests(unittest.TestCase):
         snapshot = Path((self.root / "state" / "current").read_text().strip())
         self.assertEqual((snapshot / "image").read_text().strip(), NEW)
         self.assertTrue((self.base / "masked").exists())
+
+    def test_cutover_checks_live_piolet_webhook_and_service(self):
+        (self.root / "checks.conf").write_text(
+            "http://webhook/\nhttp://dashboard/\nhttp://proxy/\nhttp://127.0.0.1:18878/webhook\n"
+        )
+        failed = self.cutover(FAIL_PIOLET="true")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertFalse((self.base / "masked").exists())
+        success = self.run_script("cutover-oci.sh", self.root, 10, NEW)
+        self.assertEqual(success.returncode, 0, success.stdout + success.stderr)
 
     def test_cutover_refuses_to_stop_quadlets_without_health_configuration(self):
         (self.root / "checks.conf").unlink()
