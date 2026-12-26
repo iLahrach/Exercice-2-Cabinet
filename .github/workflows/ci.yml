@@ -59,6 +59,9 @@ jobs:
           for s in scripts/*oci*.sh scripts/smoke-test.sh scripts/regress-container.sh; do sh -n "$s"; done
           python -m unittest discover -s tests/ops -q
   context-portability:
+    # OCI releases target Linux amd64. The normal verification workflow retains
+    # the cross-platform context-tool checks.
+    if: inputs.export_local != true
     strategy:
       matrix:
         os: [windows-latest, macos-latest]
