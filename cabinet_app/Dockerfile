@@ -1,12 +1,12 @@
 FROM python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e AS base
 FROM base AS dependencies
 COPY cabinet_app/requirements-linux-amd64.lock /tmp/requirements.lock
-RUN python -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/requirements.lock
+RUN python -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/requirements.lock && /opt/venv/bin/pip uninstall -y pip
 FROM base
 WORKDIR /app
 COPY --from=dependencies /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
-RUN adduser -D -u 10001 demo
+RUN apk upgrade --no-cache && /usr/local/bin/python -m pip uninstall -y pip && rm -rf /usr/local/lib/python3.13/ensurepip && adduser -D -u 10001 demo
 COPY whatsapp.py ./
 COPY cabinet_app/*.py cabinet_app/
 COPY cabinet_app/config.example.json cabinet_app/
