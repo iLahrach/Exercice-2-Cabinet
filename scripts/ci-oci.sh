@@ -109,26 +109,30 @@ if ! podman compose version >/dev/null 2>&1; then
         ! "$environment/bin/python" -m pip --isolated install --disable-pip-version-check --only-binary=:all: --no-deps \
             'podman-compose==1.5.0' 'python-dotenv==1.1.1' 'PyYAML==6.0.2' >/dev/null 2>&1 ||
         ! "$environment/bin/python" -m pip check >/dev/null 2>&1; then
-        echo 'Rootless Compose provisioning failed; verify Python venv support and access to PyPI'
+        echo '::error title=OCI Compose::Rootless provider setup failed during venv creation, package installation, or dependency validation'
         exit 1
     fi
     export PODMAN_COMPOSE_PROVIDER="$provider"
 fi
 podman compose version >/dev/null 2>&1 || {
-    echo 'The deployment account cannot invoke the installed Compose provider'
+    echo '::error title=OCI Compose::Podman could not invoke the selected Compose provider'
     exit 1
 }
 echo 'Podman Compose provider verified under the deployment account'
+REMOTE
+        transport_stage=remote-current-health
+        ssh_run "sh -s" <<'REMOTE'
+set -eu
 for unit in cabinet-demo.service cabinet-doctor.service cabinet-tunnel.service cabinet-public-demo.service cabinet-public-tunnel.service; do
     systemctl --user is-active --quiet "$unit" || {
-        echo "Current Cabinet service is unhealthy: $unit"
+        echo "::error title=OCI health::Current Cabinet service is inactive ($unit)"
         exit 1
     }
 done
 webhook_status=$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' http://127.0.0.1:18879/webhook)
 dashboard_status=$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' http://127.0.0.1:18881/)
 [ "$webhook_status" = 403 ] && [ "$dashboard_status" = 200 ] || {
-    echo "Current loopback health check failed: webhook=$webhook_status dashboard=$dashboard_status"
+    echo "::error title=OCI health::Unexpected loopback status (webhook=$webhook_status dashboard=$dashboard_status)"
     exit 1
 }
 echo 'Current Cabinet Quadlets and loopback endpoints verified'
