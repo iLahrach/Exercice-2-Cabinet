@@ -42,8 +42,10 @@ verify_snapshot() (
     valid_image "$image" || return 1
     expected="$(podman image inspect --format '{{.Id}}' "$image")" || return 1
     for service in webhook dashboard; do
-        id="$(compose "$snap" ps -q "$service")" || return 1
-        [ -n "$id" ] || return 1
+        id="$(podman ps --quiet --no-trunc \
+            --filter label=com.docker.compose.project=cabinet-production \
+            --filter "label=com.docker.compose.service=$service")" || return 1
+        case "$id" in ''|*[!a-f0-9]*) return 1 ;; esac
         actual="$(podman inspect --format '{{.Image}}' "$id")" || return 1
         [ "${actual#sha256:}" = "${expected#sha256:}" ] || return 1
         [ "$(podman inspect --format '{{.State.Running}}' "$id")" = true ] || return 1

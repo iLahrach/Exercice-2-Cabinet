@@ -45,7 +45,13 @@ elif args[0] == "inspect":
 elif args[0] == "exec":
     pass
 elif args[0] == "ps":
-    if os.environ.get("QUADLET_STILL_RUNNING"):
+    if "--quiet" in args:
+        if not os.environ.get("DUPLICATE_COMPOSE_SERVICE"):
+            print("c" * 64 if args[-1].endswith("=webhook") else "d" * 64)
+        else:
+            print("c" * 64)
+            print("d" * 64)
+    elif os.environ.get("QUADLET_STILL_RUNNING"):
         print("cabinet-demo")
 else:
     sys.exit(2)
@@ -239,6 +245,12 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn("Quadlet rollback verified", result.stdout)
         self.assertTrue((self.base / "compose-down").exists())
         self.assertTrue((self.base / "quadlets-restored").exists())
+        self.assertFalse((self.root / "state" / "current").exists())
+
+    def test_cutover_rejects_multiple_running_containers_for_one_service(self):
+        result = self.cutover(DUPLICATE_COMPOSE_SERVICE="true")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Quadlet rollback verified", result.stdout)
         self.assertFalse((self.root / "state" / "current").exists())
 
     def test_schema_approval_and_invalid_image_are_rejected(self):
