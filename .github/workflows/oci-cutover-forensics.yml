@@ -1,0 +1,52 @@
+name: Inspect failed Cabinet cutover
+on:
+  push:
+    branches: [ci/github-oci-deployment]
+    paths: [.github/workflows/oci-cutover-forensics.yml]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/ci/github-oci-deployment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: cabinet-oci-production
+    concurrency:
+      group: cabinet-oci-production
+      cancel-in-progress: false
+    steps:
+      - name: Read service transitions and container events for the failed cutover
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_SSH_USER: ${{ secrets.OCI_SSH_USER }}
+          OCI_SSH_PORT: ${{ vars.OCI_SSH_PORT }}
+          SSH_KEY: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.OCI_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${OCI_HOST:?}" "${OCI_SSH_USER:?}" "${SSH_KEY:?}" "${KNOWN_HOSTS:?}"
+          umask 077
+          credentials=$(mktemp -d)
+          trap 'rm -f "$credentials/key" "$credentials/known_hosts"; rmdir "$credentials"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$credentials/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$credentials/known_hosts"
+          ssh -i "$credentials/key" -p "${OCI_SSH_PORT:-22}" -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$credentials/known_hosts" \
+            -o ConnectTimeout=10 -- "$OCI_SSH_USER@$OCI_HOST" 'sh -s' <<'REMOTE'
+          set -eu
+          for unit in cabinet-demo.service cabinet-doctor.service; do
+            printf '%s\n' "$unit"
+            systemctl --user show "$unit" -p ActiveState -p LoadState -p FragmentPath -p Result
+            journalctl --user --unit "$unit" --since '2026-12-26 21:33:40 UTC' \
+              --until '2026-12-26 21:34:14 UTC' --utc --no-pager -o short-iso _COMM=systemd |
+              awk '/Stopping |Stopped |Starting |Started |Failed to |Failed with result|Main process exited/ {
+                print
+              }'
+          done
+          podman events --stream=false --since '2026-12-26T21:33:40Z' \
+            --until '2026-12-26T21:34:14Z' --filter type=container \
+            --format '{{.Time}} {{.Status}} {{.Name}} {{.ContainerExitCode}}' |
+            awk '$3 ~ /^cabinet-(demo|doctor|production[-_][A-Za-z0-9_-]+)$/'
+          REMOTE
