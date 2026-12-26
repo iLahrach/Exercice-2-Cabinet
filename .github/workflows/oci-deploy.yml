@@ -112,6 +112,7 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > "$OCI_KNOWN_HOSTS_FILE"
           printf 'image=%s\n' "$IMAGE" > release.txt
           export OCI_DEPLOY_RUN="$GITHUB_RUN_NUMBER"
+          sh scripts/ci-oci.sh inspect
           sh scripts/ci-oci.sh deploy
 
   maintenance:

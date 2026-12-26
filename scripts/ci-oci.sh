@@ -63,7 +63,21 @@ case "$mode" in
         ;;
     inspect)
         transport_stage=remote-inspect
-        ssh_run "uname -m; df -Pk \"\$HOME\"; podman compose version; podman ps --format '{{.Names}} {{.Status}}'"
+        ssh_run "sh -s -- '$OCI_DEPLOY_PATH'" <<'REMOTE'
+root=$1
+printf 'Architecture: '; uname -m
+for file in state/current compose.env checks.conf; do
+    if [ -f "$root/$file" ]; then echo "$file: present"; else echo "$file: missing"; fi
+done
+for unit in cabinet-demo.service cabinet-tunnel.service cabinet-public-demo.service cabinet-public-tunnel.service cabinet-doctor.service; do
+    status=$(systemctl --user is-active "$unit" 2>/dev/null || :)
+    printf '%s: %s\n' "$unit" "${status:-unknown}"
+done
+for tool in podman flock curl; do
+    if command -v "$tool" >/dev/null 2>&1; then echo "$tool: available"; else echo "$tool: missing"; fi
+done
+if podman compose version >/dev/null 2>&1; then echo 'Podman Compose: available'; else echo 'Podman Compose: unavailable'; fi
+REMOTE
         exit 0
         ;;
     verify|rollback) ;;
