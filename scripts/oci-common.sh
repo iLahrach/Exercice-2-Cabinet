@@ -7,13 +7,19 @@ valid_image() {
 valid_root() {
     echo "$1" | grep -Eq '^/[a-zA-Z0-9_/-]+$' && [ "$1" != / ]
 }
+oci_compose() (
+    if [ -x "$ROOT/tools/compose-1.5.0/bin/podman-compose" ]; then
+        export PODMAN_COMPOSE_PROVIDER="$ROOT/tools/compose-1.5.0/bin/podman-compose"
+    fi
+    podman compose "$@"
+)
 compose() (
     snapshot=$1
     shift
     CABINET_IMAGE="$(sed -n '1p' "$snapshot/image")"
     valid_image "$CABINET_IMAGE"
     export CABINET_IMAGE
-    podman compose --project-name cabinet-production --env-file "$snapshot/compose.env" \
+    oci_compose --project-name cabinet-production --env-file "$snapshot/compose.env" \
         -f "$snapshot/docker-compose.production.yml" "$@"
 )
 check_url() (

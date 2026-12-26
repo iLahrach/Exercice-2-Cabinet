@@ -43,7 +43,7 @@ if [ "$iid" = "$last" ]; then
     exit 0
 fi
 for tool in podman flock curl df; do command -v "$tool" >/dev/null; done
-podman compose version >/dev/null
+oci_compose version >/dev/null
 [ "$(uname -m)" = x86_64 ] || { echo "Unsupported host architecture"; exit 1; }
 available="$(df -Pk "$ROOT" | awk 'NR==2 {print $4}')"
 [ "$available" -ge "${OCI_MIN_FREE_KB:-2097152}" ] || { echo "Insufficient disk"; exit 1; }

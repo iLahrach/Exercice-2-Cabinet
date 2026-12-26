@@ -96,17 +96,23 @@ REMOTE
         ;;
     prepare-compose)
         transport_stage=remote-prepare-compose
-        ssh_run "sh -s" <<'REMOTE'
+        ssh_run "sh -s -- '$OCI_DEPLOY_PATH'" <<'REMOTE'
 set -eu
+umask 077
+provider="$1/tools/compose-1.5.0/bin/podman-compose"
+if [ -x "$provider" ]; then
+    export PODMAN_COMPOSE_PROVIDER="$provider"
+fi
 if ! podman compose version >/dev/null 2>&1; then
-    if ! command -v dnf >/dev/null 2>&1 || ! command -v sudo >/dev/null 2>&1; then
-        echo 'Compose provisioning requires the host package manager and non-interactive sudo'
+    environment="$1/tools/compose-1.5.0"
+    if ! python3 -m venv "$environment" >/dev/null 2>&1 ||
+        ! "$environment/bin/python" -m pip --isolated install --disable-pip-version-check --only-binary=:all: --no-deps \
+            'podman-compose==1.5.0' 'python-dotenv==1.1.1' 'PyYAML==6.0.2' >/dev/null 2>&1 ||
+        ! "$environment/bin/python" -m pip check >/dev/null 2>&1; then
+        echo 'Rootless Compose provisioning failed; verify Python venv support and access to PyPI'
         exit 1
     fi
-    if ! sudo -n dnf -y --setopt=install_weak_deps=False install podman-compose >/dev/null 2>&1; then
-        echo 'Compose provisioning failed: check package availability in enabled repositories and deployment-account sudo privileges'
-        exit 1
-    fi
+    export PODMAN_COMPOSE_PROVIDER="$provider"
 fi
 podman compose version >/dev/null 2>&1 || {
     echo 'The deployment account cannot invoke the installed Compose provider'
