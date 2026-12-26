@@ -10,12 +10,15 @@ The deployment directory requires a non-secret `compose.env` with absolute paths
 
 ```dotenv
 CABINET_ENV_FILE=/absolute/private/path/to/cabinet.env
+CABINET_DASHBOARD_ENV_FILE=/absolute/private/path/to/dashboard.env
 CABINET_DATA_VOLUME=existing-cabinet-volume
 CABINET_WEBHOOK_PORT=approved-loopback-port
 CABINET_DASHBOARD_PORT=approved-loopback-port
 ```
 
 Ports must be numeric. The named volume is external and is never removed by the pipeline. The private environment file uses the keys in [the example](../cabinet_app/.env.example).
+
+Use `cabinet-data` with host loopback ports `18879` and `18881` for the existing webhook and doctor services. Set the environment file paths from those services' Quadlet definitions on the host. The dashboard defaults to the webhook environment file when `CABINET_DASHBOARD_ENV_FILE` is unset. Preserve the separately configured public demo on port `18882` and its isolated `cabinet-public-data` volume during this cutover.
 
 Create `checks.conf` in the deployment directory with four reviewed URLs, one per line with a final newline. They must be read-only endpoints without credentials or query strings. Expected responses are webhook without token 403, private dashboard 200, proxy webhook route without token 403 and PIOLET health 200.
 

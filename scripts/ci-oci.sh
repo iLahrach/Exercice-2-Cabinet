@@ -94,6 +94,41 @@ REMOTE
         ssh_run "podman unshare python3 - '$OCI_DEPLOY_PATH'" < scripts/verify-oci-backup.py
         exit 0
         ;;
+    prepare-compose)
+        transport_stage=remote-prepare-compose
+        ssh_run "sh -s" <<'REMOTE'
+set -eu
+if ! podman compose version >/dev/null 2>&1; then
+    if ! command -v dnf >/dev/null 2>&1 || ! command -v sudo >/dev/null 2>&1; then
+        echo 'Compose provisioning requires the host package manager and non-interactive sudo'
+        exit 1
+    fi
+    if ! sudo -n dnf -y --setopt=install_weak_deps=False install podman-compose >/dev/null 2>&1; then
+        echo 'Compose provisioning failed: check package availability in enabled repositories and deployment-account sudo privileges'
+        exit 1
+    fi
+fi
+podman compose version >/dev/null 2>&1 || {
+    echo 'The deployment account cannot invoke the installed Compose provider'
+    exit 1
+}
+echo 'Podman Compose provider verified under the deployment account'
+for unit in cabinet-demo.service cabinet-doctor.service cabinet-tunnel.service cabinet-public-demo.service cabinet-public-tunnel.service; do
+    systemctl --user is-active --quiet "$unit" || {
+        echo "Current Cabinet service is unhealthy: $unit"
+        exit 1
+    }
+done
+webhook_status=$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' http://127.0.0.1:18879/webhook)
+dashboard_status=$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' http://127.0.0.1:18881/)
+[ "$webhook_status" = 403 ] && [ "$dashboard_status" = 200 ] || {
+    echo "Current loopback health check failed: webhook=$webhook_status dashboard=$dashboard_status"
+    exit 1
+}
+echo 'Current Cabinet Quadlets and loopback endpoints verified'
+REMOTE
+        exit 0
+        ;;
     verify|rollback) ;;
     *) exit 2 ;;
 esac

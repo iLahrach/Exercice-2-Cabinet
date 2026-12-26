@@ -114,6 +114,7 @@ jobs:
           export OCI_DEPLOY_RUN="$GITHUB_RUN_NUMBER"
           sh scripts/ci-oci.sh inspect
           sh scripts/ci-oci.sh backup-check
+          sh scripts/ci-oci.sh prepare-compose
           sh scripts/ci-oci.sh deploy
 
   maintenance:
