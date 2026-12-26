@@ -1,4 +1,4 @@
-FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS base
+FROM python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e AS base
 FROM base AS dependencies
 COPY cabinet_app/requirements-linux-amd64.lock /tmp/requirements.lock
 RUN python -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/requirements.lock
@@ -6,7 +6,7 @@ FROM base
 WORKDIR /app
 COPY --from=dependencies /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
-RUN useradd -u 10001 demo
+RUN adduser -D -u 10001 demo
 COPY whatsapp.py ./
 COPY cabinet_app/*.py cabinet_app/
 COPY cabinet_app/config.example.json cabinet_app/
