@@ -71,6 +71,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
+      - run: python -m pip install -r cabinet_app/requirements.txt
       - run: python -m unittest discover -s tests/unit -q
   secrets:
     runs-on: ubuntu-latest
@@ -165,8 +166,21 @@ jobs:
         run: |
           docker image inspect cabinet-local:$GITHUB_SHA --format '{{.Id}}' > local-image-id.txt
           docker save cabinet-local:$GITHUB_SHA -o local.tar
-      - if: inputs.export_local
-        run: docker run --rm -v "$PWD/local.tar:/image.tar:ro" aquasec/trivy:0.61.1 image --input /image.tar --scanners vuln,secret --exit-code 1 --severity HIGH,CRITICAL
+      - name: Scan the tested image offline
+        if: inputs.export_local
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          archive=trivy_0.77.0_Linux-64bit.tar.gz
+          curl -fsSLO "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/$archive"
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $archive" | sha256sum --check
+          tar -xzf "$archive" trivy
+          ./trivy image --cache-dir "$RUNNER_TEMP/trivy-cache" --download-db-only
+          cd "$GITHUB_WORKSPACE"
+          sudo unshare --net -- "$RUNNER_TEMP/trivy" image --cache-dir "$RUNNER_TEMP/trivy-cache" \
+            --skip-db-update --skip-java-db-update --offline-scan --scanners vuln,secret \
+            --format json --input "$PWD/local.tar" > "$RUNNER_TEMP/cabinet-trivy.json"
+          python scripts/check_trivy_report.py "$RUNNER_TEMP/cabinet-trivy.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.export_local
         with:
