@@ -94,7 +94,16 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.OCI_SSH_KNOWN_HOSTS }}
         run: |
           set -eu
-          : "${SSH_KEY:?Missing SSH key}" "${KNOWN_HOSTS:?Missing verified host key}"
+          missing=0
+          for name in SSH_KEY KNOWN_HOSTS OCI_HOST OCI_SSH_USER OCI_DEPLOY_PATH OCI_DEPLOY_ENABLED OCI_SCHEMA_COMPATIBLE; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error title=OCI configuration::Missing $name in cabinet-oci-production"
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+          [ "$OCI_DEPLOY_ENABLED" = true ] || { echo "::error title=OCI configuration::Deployment is disabled"; exit 1; }
+          [ "$OCI_SCHEMA_COMPATIBLE" = true ] || { echo "::error title=OCI configuration::Schema approval required"; exit 1; }
           umask 077
           export OCI_SSH_KEY_FILE="$RUNNER_TEMP/cabinet-key"
           export OCI_KNOWN_HOSTS_FILE="$RUNNER_TEMP/cabinet-known-hosts"
