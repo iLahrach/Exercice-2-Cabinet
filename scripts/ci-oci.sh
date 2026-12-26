@@ -89,6 +89,11 @@ REMOTE
         ssh_run "python3 - '$OCI_DEPLOY_PATH'" < scripts/inspect-oci-migration.py
         exit 0
         ;;
+    backup-check)
+        transport_stage=remote-backup-check
+        ssh_run "podman unshare python3 - '$OCI_DEPLOY_PATH'" < scripts/verify-oci-backup.py
+        exit 0
+        ;;
     verify|rollback) ;;
     *) exit 2 ;;
 esac
