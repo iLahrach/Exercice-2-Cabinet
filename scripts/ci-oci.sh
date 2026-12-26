@@ -32,6 +32,10 @@ run_transport() {
         reason="SSH public-key authentication rejected"
     elif grep -qi 'Load key\|UNPROTECTED PRIVATE KEY\|invalid format' "$errors"; then
         reason="SSH private key could not be loaded"
+    elif grep -qi 'Permission denied\|Read-only file system' "$errors"; then
+        reason="Filesystem permission denied"
+    elif grep -qi 'No such file or directory' "$errors"; then
+        reason="Required file or directory missing"
     elif grep -qi 'Could not resolve hostname' "$errors"; then
         reason="SSH hostname resolution failed"
     elif grep -qi 'Connection timed out\|Operation timed out' "$errors"; then
@@ -40,7 +44,7 @@ run_transport() {
         reason="SSH connection refused"
     fi
     rm -f "$errors"
-    echo "::error title=OCI transport::$reason (exit $status)"
+    echo "::error title=OCI transport::$reason (stage ${transport_stage:-unknown}, exit $status)"
     return "$status"
 }
 ssh_run() {
@@ -58,17 +62,21 @@ case "$mode" in
         echo "$image" | grep -Eq '^[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}$'
         ;;
     inspect)
+        transport_stage=remote-inspect
         ssh_run "uname -m; df -Pk \"\$HOME\"; podman compose version; podman ps --format '{{.Names}} {{.Status}}'"
         exit 0
         ;;
     verify|rollback) ;;
     *) exit 2 ;;
 esac
+transport_stage=prepare-release-directory
 ssh_run "mkdir -p '$remote'"
+transport_stage=upload-release-bundle
 run_transport scp -i "$OCI_SSH_KEY_FILE" -P "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes \
     -o "UserKnownHostsFile=$OCI_KNOWN_HOSTS_FILE" \
     scripts/deploy-oci.sh scripts/rollback-oci.sh scripts/adopt-oci.sh scripts/oci-common.sh \
     scripts/smoke-test.sh docker-compose.production.yml "$target:$remote/"
+transport_stage=remote-$mode
 case "$mode" in
     deploy)
         ssh_run "OCI_SCHEMA_COMPATIBLE=true sh '$remote/deploy-oci.sh' deploy '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN' '$image'"
