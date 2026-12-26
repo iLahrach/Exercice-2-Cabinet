@@ -21,7 +21,9 @@ for result in report.get("Results", []):
             )
     if result.get("Secrets"):
         failed = True
-        print("::error title=Image secret policy::Secret findings detected; contents withheld")
+        print(
+            "::error title=Image secret policy::Secret findings detected; contents withheld"
+        )
 if failed:
     sys.exit(1)
 print("Image security policy passed")
