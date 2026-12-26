@@ -77,6 +77,14 @@ for tool in podman flock curl; do
     if command -v "$tool" >/dev/null 2>&1; then echo "$tool: available"; else echo "$tool: missing"; fi
 done
 if podman compose version >/dev/null 2>&1; then echo 'Podman Compose: available'; else echo 'Podman Compose: unavailable'; fi
+if command -v podman >/dev/null 2>&1; then
+    podman ps -a --filter name=cabinet --format '{{.Names}}' | while IFS= read -r container; do
+        case "$container" in *[!a-zA-Z0-9_.-]*|'') continue ;; esac
+        printf 'Container: %s\n' "$container"
+        podman inspect --format '  state={{.State.Status}} image_id={{.Image}} ports={{.NetworkSettings.Ports}}' "$container" || :
+        podman inspect --format '{{range .Mounts}}  mount type={{.Type}} name={{.Name}} destination={{.Destination}}{{println}}{{end}}' "$container" || :
+    done
+fi
 REMOTE
         exit 0
         ;;
