@@ -1,0 +1,52 @@
+#!/bin/sh
+# GitHub Actions transport. All host changes run through the versioned bundle.
+set -eu
+mode=${1:?mode}
+: "${OCI_HOST:?}" "${OCI_SSH_USER:?}" "${OCI_DEPLOY_PATH:?}" "${GITHUB_SHA:?}" "${OCI_DEPLOY_RUN:?}"
+: "${OCI_SSH_KEY_FILE:?}" "${OCI_KNOWN_HOSTS_FILE:?}"
+[ "${OCI_DEPLOY_ENABLED:-}" = true ] || { echo "OCI deployment is disabled"; exit 1; }
+port=${OCI_SSH_PORT:-22}
+echo "$OCI_HOST" | grep -Eq '^[a-zA-Z0-9.-]+$'
+echo "$OCI_SSH_USER" | grep -Eq '^[a-zA-Z0-9_-]+$'
+echo "$OCI_DEPLOY_PATH" | grep -Eq '^/[a-zA-Z0-9_/-]+$'
+[ "$OCI_DEPLOY_PATH" != / ]
+echo "$port" | grep -Eq '^[0-9]+$'
+echo "$GITHUB_SHA" | grep -Eq '^[a-f0-9]{40}$'
+echo "$OCI_DEPLOY_RUN" | grep -Eq '^[0-9]+$'
+target="$OCI_SSH_USER@$OCI_HOST"
+remote="$OCI_DEPLOY_PATH/releases/$GITHUB_SHA"
+ssh_run() {
+    ssh -i "$OCI_SSH_KEY_FILE" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+        -o "UserKnownHostsFile=$OCI_KNOWN_HOSTS_FILE" -o ConnectTimeout=10 "$target" "$@"
+}
+case "$mode" in
+    deploy)
+        [ "${OCI_SCHEMA_COMPATIBLE:-}" = true ] || { echo "Schema approval required"; exit 1; }
+        image="$(sed -n 's/^image=//p' release.txt)"
+        echo "$image" | grep -Eq '^[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}$'
+        ;;
+    adopt)
+        image=${OCI_BASELINE_IMAGE:?validated baseline digest required}
+        echo "$image" | grep -Eq '^[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}$'
+        ;;
+    inspect)
+        ssh_run "uname -m; df -Pk \"\$HOME\"; podman compose version; podman ps --format '{{.Names}} {{.Status}}'"
+        exit 0
+        ;;
+    verify|rollback) ;;
+    *) exit 2 ;;
+esac
+ssh_run "mkdir -p '$remote'"
+scp -i "$OCI_SSH_KEY_FILE" -P "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+    -o "UserKnownHostsFile=$OCI_KNOWN_HOSTS_FILE" \
+    scripts/deploy-oci.sh scripts/rollback-oci.sh scripts/adopt-oci.sh scripts/oci-common.sh \
+    scripts/smoke-test.sh docker-compose.production.yml "$target:$remote/"
+case "$mode" in
+    deploy)
+        ssh_run "OCI_SCHEMA_COMPATIBLE=true sh '$remote/deploy-oci.sh' deploy '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN' '$image'"
+        ssh_run "sh '$remote/deploy-oci.sh' verify '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN'"
+        ;;
+    verify) ssh_run "sh '$remote/deploy-oci.sh' verify '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN'" ;;
+    rollback) ssh_run "sh '$remote/rollback-oci.sh' '$OCI_DEPLOY_PATH' '$OCI_DEPLOY_RUN'" ;;
+    adopt) ssh_run "sh '$remote/adopt-oci.sh' '$OCI_DEPLOY_PATH' '$image'" ;;
+esac

@@ -3,10 +3,16 @@
 import os
 from contextlib import contextmanager
 from pathlib import Path
+from typing import TypedDict
 
 import psycopg
 
 DOMAINS = ("dispatch",)
+
+
+class ConnectionOptions(TypedDict, total=False):
+    host: str
+    dbname: str
 
 
 class Database:
@@ -31,9 +37,12 @@ class Database:
 def connect(domain):
     if domain not in DOMAINS:
         raise ValueError("Unknown domain")
-    options = {}
+    options: ConnectionOptions = {}
     if os.environ.get("SQL_CONNECTION"):
-        options.update(host="/cloudsql/" + os.environ["SQL_CONNECTION"], dbname=domain)
+        options = {
+            "host": "/cloudsql/" + os.environ["SQL_CONNECTION"],
+            "dbname": domain,
+        }
     with psycopg.connect(
         os.environ[domain.upper() + "_DSN"],
         autocommit=True,

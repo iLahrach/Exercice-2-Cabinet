@@ -36,7 +36,7 @@ def decode(value):
 def query(db, sql, args=()):
     cur = db.execute(sql, args)
     names = [column[0] for column in cur.description]
-    return [dict(zip(names, row)) for row in cur]
+    return [dict(zip(names, row, strict=False)) for row in cur]
 
 
 def snapshot(db, cfg, sim):

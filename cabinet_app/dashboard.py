@@ -7,6 +7,7 @@ import sqlite3
 import sys
 from contextlib import asynccontextmanager, closing
 from threading import RLock
+from typing import TYPE_CHECKING
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
@@ -17,6 +18,9 @@ from . import cabinet, medical
 from .cabinet import require
 from .service import registry, setup
 from .settings import DATA, HOME, config
+
+if TYPE_CHECKING:
+    from whatsapp import Gateway as MetaGateway
 
 ROOT = DATA / ".private"
 LIVE = DATA / "dispatch.db"
@@ -87,7 +91,8 @@ def build(runtime):
                 elif action == "line":
                     line = data["line"]
                     require(
-                        line != cfg.get("shop")
+                        options is not None
+                        and line != cfg.get("shop")
                         and any(o["id"] == line for o in options),
                         "Ligne Meta non disponible.",
                     )
@@ -124,6 +129,7 @@ def build(runtime):
                 else:
                     require(action in ("list", "lines"), "Action inconnue.")
             if job:
+                gateway: cabinet.LocalOutbox | MetaGateway
                 if sim:
                     gateway = cabinet.LocalOutbox()
                 else:

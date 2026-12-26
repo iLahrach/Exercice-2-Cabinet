@@ -9,6 +9,8 @@ import warnings
 from pathlib import Path
 from unittest.mock import patch
 
+from starlette.exceptions import StarletteDeprecationWarning
+
 assert os.getuid() != 0
 assert not list(Path("/app").rglob(".env"))
 assert not list(Path("/app").rglob("*.db"))
@@ -19,8 +21,6 @@ os.environ.update(
     VERIFY_TOKEN="challenge",
     WHATSAPP_PHONE_NUMBER_ID="10001",
 )
-from starlette.exceptions import StarletteDeprecationWarning
-
 with warnings.catch_warnings():
     warnings.simplefilter("error", StarletteDeprecationWarning)
     from fastapi.testclient import TestClient

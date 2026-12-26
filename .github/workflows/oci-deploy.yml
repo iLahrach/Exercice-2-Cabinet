@@ -1,0 +1,131 @@
+name: Cabinet OCI deployment
+on:
+  push:
+    branches: [main, ci/github-oci-deployment]
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Deployment operation
+        type: choice
+        options: [deploy, inspect, adopt, rollback]
+        default: deploy
+      deployment_run:
+        description: Original workflow run number for rollback
+        type: string
+        required: false
+      baseline_image:
+        description: Validated immutable image reference for adoption
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event_name != 'workflow_dispatch' || inputs.operation == 'deploy'
+    uses: ./.github/workflows/ci.yml
+    with:
+      export_local: true
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cabinet-local-image
+      - name: Publish the tested image by digest
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          docker load -i local.tar
+          source="cabinet-local:$GITHUB_SHA"
+          test "$(docker image inspect "$source" --format '{{.Id}}')" = "$(cat local-image-id.txt)"
+          test "$(docker image inspect "$source" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/cabinet-oci"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker tag "$source" "$image:$GITHUB_SHA"
+          docker push "$image:$GITHUB_SHA"
+          ref="$(docker image inspect "$image:$GITHUB_SHA" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -F "$image@")"
+          echo "$ref" | grep -Eq '^ghcr.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
+          echo "image=$ref" >> "$GITHUB_OUTPUT"
+          echo "Validated image: $ref" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: publish
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/github-oci-deployment'
+    runs-on: ubuntu-latest
+    environment: cabinet-oci-production
+    concurrency:
+      group: cabinet-oci-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy and verify on OCI
+        env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_SSH_USER: ${{ secrets.OCI_SSH_USER }}
+          OCI_SSH_PORT: ${{ vars.OCI_SSH_PORT }}
+          OCI_DEPLOY_PATH: ${{ vars.OCI_DEPLOY_PATH }}
+          OCI_DEPLOY_ENABLED: ${{ vars.OCI_DEPLOY_ENABLED }}
+          OCI_SCHEMA_COMPATIBLE: ${{ vars.OCI_SCHEMA_COMPATIBLE }}
+          SSH_KEY: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.OCI_SSH_KNOWN_HOSTS }}
+        run: |
+          set -eu
+          : "${SSH_KEY:?Missing SSH key}" "${KNOWN_HOSTS:?Missing verified host key}"
+          umask 077
+          export OCI_SSH_KEY_FILE="$RUNNER_TEMP/cabinet-key"
+          export OCI_KNOWN_HOSTS_FILE="$RUNNER_TEMP/cabinet-known-hosts"
+          trap 'rm -f "$OCI_SSH_KEY_FILE" "$OCI_KNOWN_HOSTS_FILE" release.txt' EXIT
+          printf '%s\n' "$SSH_KEY" > "$OCI_SSH_KEY_FILE"
+          printf '%s\n' "$KNOWN_HOSTS" > "$OCI_KNOWN_HOSTS_FILE"
+          printf 'image=%s\n' "$IMAGE" > release.txt
+          export OCI_DEPLOY_RUN="$GITHUB_RUN_NUMBER"
+          sh scripts/ci-oci.sh deploy
+
+  maintenance:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation != 'deploy' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: cabinet-oci-production
+    concurrency:
+      group: cabinet-oci-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run approved maintenance operation
+        env:
+          OPERATION: ${{ inputs.operation }}
+          OCI_BASELINE_IMAGE: ${{ inputs.baseline_image }}
+          OCI_DEPLOY_RUN: ${{ inputs.deployment_run || '0' }}
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_SSH_USER: ${{ secrets.OCI_SSH_USER }}
+          OCI_SSH_PORT: ${{ vars.OCI_SSH_PORT }}
+          OCI_DEPLOY_PATH: ${{ vars.OCI_DEPLOY_PATH }}
+          OCI_DEPLOY_ENABLED: ${{ vars.OCI_DEPLOY_ENABLED }}
+          SSH_KEY: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.OCI_SSH_KNOWN_HOSTS }}
+        run: |
+          set -eu
+          : "${SSH_KEY:?Missing SSH key}" "${KNOWN_HOSTS:?Missing verified host key}"
+          umask 077
+          export OCI_SSH_KEY_FILE="$RUNNER_TEMP/cabinet-key"
+          export OCI_KNOWN_HOSTS_FILE="$RUNNER_TEMP/cabinet-known-hosts"
+          trap 'rm -f "$OCI_SSH_KEY_FILE" "$OCI_KNOWN_HOSTS_FILE"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$OCI_SSH_KEY_FILE"
+          printf '%s\n' "$KNOWN_HOSTS" > "$OCI_KNOWN_HOSTS_FILE"
+          sh scripts/ci-oci.sh "$OPERATION"

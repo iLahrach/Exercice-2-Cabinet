@@ -1,0 +1,33 @@
+name: cabinet-production
+services:
+  webhook:
+    image: ${CABINET_IMAGE:?immutable image required}
+    platform: linux/amd64
+    env_file: ${CABINET_ENV_FILE:?existing private environment file required}
+    volumes:
+      - data:/data
+    ports:
+      - "127.0.0.1:${CABINET_WEBHOOK_PORT:?}:8080"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    init: true
+  dashboard:
+    image: ${CABINET_IMAGE:?immutable image required}
+    platform: linux/amd64
+    env_file: ${CABINET_ENV_FILE:?}
+    environment:
+      CABINET_UI_PORT: "18791"
+    command: [uvicorn, "cabinet_app.dashboard:app", --host, 0.0.0.0, --port, "18791", --no-access-log]
+    volumes:
+      - data:/data
+    ports:
+      - "127.0.0.1:${CABINET_DASHBOARD_PORT:?}:18791"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    init: true
+volumes:
+  data:
+    external: true
+    name: ${CABINET_DATA_VOLUME:?existing Cabinet volume required}

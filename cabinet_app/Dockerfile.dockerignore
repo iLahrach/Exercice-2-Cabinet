@@ -3,6 +3,7 @@
 !cabinet_app/
 cabinet_app/*
 !cabinet_app/requirements.txt
+!cabinet_app/requirements-linux-amd64.lock
 !cabinet_app/*.py
 cabinet_app/test*.py
 !cabinet_app/config.example.json

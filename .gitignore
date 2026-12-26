@@ -12,3 +12,29 @@ config.json
 *.tfvars.json
 *.tfplan
 crash*.log
+
+# Local context and quality artifacts
+/.code-index.json
+/.code-index-*
+/.coverage
+/.coverage.cloud
+/coverage.xml
+/*-results.xml
+/*-coverage.xml
+/.cache/
+
+# Cabinet operational data and credential exports
+patient_exports/
+clinical_documents/
+medical_documents/
+medical_records/
+incoming_media/
+whatsapp_payloads/
+webhook_payloads/
+dispatch_exports/
+service_accounts/
+*service-account*.json
+*service_account*.json
+*.sqlite*
+*.pem
+*.key

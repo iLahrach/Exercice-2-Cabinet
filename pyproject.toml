@@ -1,0 +1,29 @@
+[dependency-groups]
+quality = ["coverage==7.13.4", "mypy==2.1.0", "ruff==0.17.8"]
+security = ["pip-audit==2.10.0"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 88
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.mypy]
+python_version = "3.13"
+files = ["cabinet_app", "cloud", "tools", "whatsapp.py"]
+check_untyped_defs = true
+warn_unused_ignores = true
+
+[tool.coverage.run]
+branch = true
+source = ["cabinet_app", "whatsapp"]
+omit = ["*/test_*.py", "cloud/integration.py"]
+
+[tool.coverage.report]
+precision = 2
+skip_covered = true

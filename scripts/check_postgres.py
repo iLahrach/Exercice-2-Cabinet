@@ -1,5 +1,6 @@
 """Run the cloud tests on an ephemeral, password-protected loopback cluster."""
 
+import argparse
 import os
 import secrets
 import socket
@@ -11,8 +12,14 @@ from pathlib import Path
 import psycopg
 
 
-def check():
-    bindir = Path(sys.argv[1]).resolve()
+def check(bindir: Path, *, coverage: bool) -> None:
+    bindir = bindir.resolve()
+    command = [sys.executable, "-W", "error:::fastapi.testclient"]
+    if coverage:
+        command.extend(
+            ["-m", "coverage", "run", "--data-file=.coverage.cloud", "--source=cloud"]
+        )
+    command.extend(["-m", "unittest", "-q", "cloud.integration"])
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp) / "data"
         key = Path(tmp) / "password"
@@ -73,7 +80,7 @@ def check():
                     conn.execute("CREATE DATABASE " + name)
                     env[name.upper() + "_DSN"] = base + name
             subprocess.run(
-                [sys.executable, "-m", "unittest", "-v", "cloud.integration"],
+                command,
                 env=env,
                 check=True,
             )
@@ -82,4 +89,8 @@ def check():
 
 
 if __name__ == "__main__":
-    check()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("bindir", type=Path, help="PostgreSQL bin directory")
+    parser.add_argument("--coverage", action="store_true", help="write .coverage.cloud")
+    args = parser.parse_args()
+    check(args.bindir, coverage=args.coverage)
