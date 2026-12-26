@@ -39,7 +39,7 @@ jobs:
           for unit in cabinet-demo.service cabinet-doctor.service; do
             printf '%s\n' "$unit"
             systemctl --user show "$unit" -p ActiveState -p LoadState -p FragmentPath -p Result
-            journalctl --user --unit "$unit" --since '2026-12-26 21:33:40 UTC' \
+            journalctl --user --user-unit "$unit" --since '2026-12-26 21:33:40 UTC' \
               --until '2026-12-26 21:34:14 UTC' --utc --no-pager -o short-iso _COMM=systemd |
               awk '/Stopping |Stopped |Starting |Started |Failed to |Failed with result|Main process exited/ {
                 print
@@ -47,6 +47,6 @@ jobs:
           done
           podman events --stream=false --since '2026-12-26T21:33:40Z' \
             --until '2026-12-26T21:34:14Z' --filter type=container \
-            --format '{{.Time}} {{.Status}} {{.Name}} {{.ContainerExitCode}}' |
-            awk '$3 ~ /^cabinet-(demo|doctor|production[-_][A-Za-z0-9_-]+)$/'
+            --format '{{.Name}} {{.Status}} {{.ContainerExitCode}} {{.Time}}' |
+            awk '$1 ~ /^cabinet-(demo|doctor|production[-_][A-Za-z0-9_-]+)$/'
           REMOTE
