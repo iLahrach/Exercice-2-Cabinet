@@ -2,6 +2,10 @@ name: Cabinet OCI deployment
 on:
   push:
     branches: [main, ci/github-oci-deployment]
+    paths-ignore:
+      - .github/workflows/oci-deploy.yml
+      - .github/workflows/oci-dashboard-tunnel.yml
+      - scripts/configure-oci-dashboard-tunnel.sh
   workflow_dispatch:
     inputs:
       operation:
