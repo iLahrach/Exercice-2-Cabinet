@@ -64,6 +64,45 @@ class Clinic(unittest.TestCase):
         self.post({"action": "simulate"}, True, 400)
         self.post({"action": "line", "line": "123456"}, False, 400)
 
+    def test_google_session_replaces_code_and_enforces_doctor_actions(self):
+        credentials = {"doctor": "a" * 64, "assistant": "b" * 64}
+        (clinic.ROOT / "google-access.json").write_text(json.dumps(credentials))
+        old_code = {"x-clinic-code": clinic.CODE.read_text()}
+        self.assertEqual(
+            self.client.post("/api/live", json={}, headers=old_code).status_code, 401
+        )
+        self.assertEqual(
+            self.client.get("/api/session").json(), {"method": "google", "role": None}
+        )
+        assistant = {"x-cabinet-google-access": credentials["assistant"]}
+        doctor = {"x-cabinet-google-access": credentials["doctor"]}
+        self.assertEqual(
+            self.client.post("/api/live", json={}, headers=assistant).json()["role"],
+            "assistant",
+        )
+        self.assertEqual(
+            self.client.get("/api/session", headers=doctor).json()["role"], "doctor"
+        )
+        duplicate = [*assistant.items(), *doctor.items()]
+        self.assertEqual(
+            self.client.post("/api/live", json={}, headers=duplicate).status_code, 401
+        )
+        with patch("cabinet_app.cabinet.manage") as manage:
+            manage.return_value = None
+            for action in ("allow", "revoke", "approve", "resend", "line"):
+                with self.subTest(action=action):
+                    result = self.client.post(
+                        "/api/live", json={"action": action}, headers=assistant
+                    )
+                    self.assertEqual(result.status_code, 403)
+            manage.assert_not_called()
+            for action in ("allow", "approve", "resend"):
+                result = self.client.post(
+                    "/api/live", json={"action": action}, headers=doctor
+                )
+                self.assertEqual(result.status_code, 200)
+            self.assertEqual(manage.call_count, 3)
+
     @patch("httpx.request", side_effect=AssertionError)
     def test_matrix(self, network):
         self.assertIn("inconnu", self.run_case("unknown", "P01")["message"])

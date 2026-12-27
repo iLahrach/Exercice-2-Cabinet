@@ -10,6 +10,7 @@ proxy_image=docker.io/nginxinc/nginx-unprivileged:alpine
 proxy=cabinet-dashboard-tunnel-proxy
 IFS= read -r token
 IFS= read -r allowed_email
+IFS= read -r assistant_email
 case "$token" in ''|*[!a-zA-Z0-9_-]*) exit 2 ;; esac
 mkdir -p "$config_dir" "$unit_dir"
 chmod 700 "$config_dir"
@@ -21,22 +22,41 @@ podman pull "$proxy_image" >/dev/null
 proxy_image=$(podman image inspect "$proxy_image" --format '{{index .RepoDigests 0}}')
 case "$proxy_image" in *'@sha256:'*) ;; *) exit 2 ;; esac
 
-python3 - "$endpoint" "$allowed_email" > "$config_dir/ngrok.yml" <<'PY'
+python3 - "$endpoint" "$allowed_email" "$assistant_email" "$config_dir" <<'PY'
 import json
 import re
+import secrets
 import sys
+from pathlib import Path
 
-url, email = sys.argv[1:]
-if not re.fullmatch(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9.-]+", email):
-    raise SystemExit("Invalid allowed email")
+url, doctor, assistant, directory = sys.argv[1:]
+accounts = {"doctor": doctor, **({"assistant": assistant} if assistant else {})}
+if len(set(accounts.values())) != len(accounts) or any(
+    not re.fullmatch(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9.-]+", email)
+    for email in accounts.values()
+):
+    raise SystemExit("Invalid or duplicate Google account")
+identity = "actions.ngrok.oauth.identity.email"
+deny_unknown = " && ".join(f"{identity} != {json.dumps(email)}" for email in accounts.values())
+keys = {role: secrets.token_hex(32) for role in ("doctor", "assistant")}
 request_rules = [
     {"actions": [{"type": "oauth", "config": {"provider": "google"}}]},
     {
-        "expressions": [f"actions.ngrok.oauth.identity.email != {json.dumps(email)}"],
+        "expressions": [deny_unknown],
         "actions": [{"type": "deny"}],
     },
 ]
-print(json.dumps({
+for role, email in accounts.items():
+    request_rules.append({
+        "expressions": [f"{identity} == {json.dumps(email)}"],
+        "actions": [{
+            "type": "add-headers",
+            "config": {"headers": {"x-cabinet-google-access": keys[role]}},
+        }],
+    })
+path = Path(directory)
+(path / "google-access.json").write_text(json.dumps(keys))
+(path / "ngrok.yml").write_text(json.dumps({
     "version": "3",
     "agent": {"web_addr": "false", "update_check": False},
     "endpoints": [{
@@ -140,6 +160,19 @@ for attempt in $(seq 1 15); do
     case "$response" in
         '302 https://accounts.google.com/'*|'302 https://idp.ngrok.com/'*)
             systemctl --user is-active --quiet "$unit.service"
+            dashboard=$(podman ps -q --filter label=com.docker.compose.project=cabinet-production \
+                --filter label=com.docker.compose.service=dashboard)
+            [ -n "$dashboard" ]
+            podman exec -i "$dashboard" python -c '
+import os
+import sys
+import tempfile
+from pathlib import Path
+from cabinet_app.dashboard import ROOT
+with tempfile.NamedTemporaryFile(dir=ROOT, delete=False) as config:
+    config.write(sys.stdin.buffer.read())
+os.replace(config.name, Path(ROOT) / "google-access.json")
+' < "$config_dir/google-access.json"
             trap - EXIT
             echo 'Anonymous access redirected to the identity provider'
             exit 0

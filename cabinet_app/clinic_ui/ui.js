@@ -3,6 +3,7 @@ const escapeText = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;')
 const cloud=document.documentElement.dataset.cloud==='true'
 let mode=cloud?'live':'simulation', code='', state, journal=false, timer
 const sim=()=>mode==='simulation'
+const canAuthorize=()=>sim()||state?.role!=='assistant'
 const icons=[
   '<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6"/>',
   '<path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 11l3 3 5-5"/>',
@@ -65,7 +66,7 @@ function details(){
   const head=`<div class="cardtitle"><h2>${titles[page]}</h2><div>${page==='inbox'?act('filter','',filter?'Tous les bilans':'À examiner'):''}${act('refresh','','Actualiser')}</div></div>`
   if(page==='inbox') $('details').innerHTML=head+table(['Patient','Réception','Décision','Actions'],state.reports.filter(r=>!filter||review(r)).map(r=>{
     const p=patient(r.pid)
-    const can=p?.authorized&&!latest(p)
+    const can=canAuthorize()&&p?.authorized&&!latest(p)
     return `<tr><td><b>${esc(r.pid||'Inconnu')}</b><small>Bilan #${r.id}</small></td><td>${date(r.created)}</td>
     <td>${badge(r.decision,review(r)?'bad':r.decision==='Traité'?'good':'')}</td><td>
     ${r.stored?act('report',r.id,'PDF'):''}
@@ -94,7 +95,7 @@ function render(){
   $('simulation').classList.toggle('on',sim());$('live').classList.toggle('on',!sim())
   $('panel').hidden=page!=='patients';$('tester').hidden=!sim();$('panel').classList.toggle('single',!sim())
   $('simulation').hidden=cloud
-  $('line').hidden=sim()||cloud;$('add').hidden=page==='journal'
+  $('line').hidden=sim()||cloud||!canAuthorize();$('add').hidden=page==='journal'
   $('label').textContent=sim()?'ESPACE DE SIMULATION':'CABINET · WHATSAPP'
   $('heading').textContent=titles[page]
   $('intro').textContent=sim()?'Données fictives · Les essais restent sur cet ordinateur, sans envoi WhatsApp.':
@@ -161,10 +162,17 @@ function deliveryInfo(d){
 }
 function canResend(p){
   const d=latest(p)
-  return p.authorized&&d&&d.same_phone&&d.same_line&&['accepted','sent','read','delivered','failed','uncertain'].includes(d.state)
+  return canAuthorize()&&p.authorized&&d&&d.same_phone&&d.same_line&&['accepted','sent','read','delivered','failed','uncertain'].includes(d.state)
 }
 function manage(p){
   if(!p.rx)return edit(p)
+  if(!canAuthorize()){
+    dialog('Dossier '+p.id,
+      `<p>Version V${p.version} · Autorisation réservée au médecin.</p>
+       ${act('rx',p.rx,'Télécharger le PDF')} ${act('edit',p.id,'Modifier')}`,
+      'Fermer',()=>{})
+    return
+  }
   dialog('Dossier '+p.id,`<p>${sim()?'Simulation':'WhatsApp +'+esc(p.phone)} · V${p.version} · ${status(p.status)}</p>
     <p>Ordonnance · ${esc(p.digest.slice(0,12))}…</p>
     ${act('rx',p.rx,'Télécharger le PDF')} ${act('edit',p.id,'Modifier')}${canResend(p)?act('resend',p.id,retryable(latest(p))?'Réessayer':'Renvoyer'):''}
@@ -226,9 +234,19 @@ $('close').onclick=()=>$('dialog').close()
 $('dialog').onclose=()=>$('fields').replaceChildren()
 $('add').onclick=()=>edit(null)
 $('simulation').onclick=()=>update({},'simulation','').catch(fail)
-$('live').onclick=()=>{
+$('live').onclick=async()=>{
   if(!sim())return
-  dialog('Accès au cabinet','<p>Code local dans <b>.private/acces.txt</b>. Ce mode pilote la ligne WhatsApp réelle.</p><label>Code du cabinet<input type="password" autocomplete="off" required id="code"></label>','Accéder au cabinet',()=>update({},'live',$('code').value.trim()))
+  try{
+    const response=await fetch('/api/session')
+    if(!response.ok)throw Error('Session du cabinet indisponible.')
+    const session=await response.json()
+    if(session.method==='google'){
+      if(!session.role)throw Error('Connexion Google requise.')
+      await update({},'live','')
+    }else{
+      dialog('Accès au cabinet','<p>Ce mode pilote la ligne WhatsApp réelle.</p><label>Code du cabinet<input type="password" autocomplete="off" required id="code"></label>','Accéder au cabinet',()=>update({},'live',$('code').value.trim()))
+    }
+  }catch(err){fail(err)}
 }
 $('line').onclick=async()=>{
   try{

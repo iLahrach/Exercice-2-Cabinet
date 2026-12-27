@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import secrets
 import sqlite3
 import sys
@@ -38,6 +39,40 @@ def initial(sim):
 
 def save(db, cfg):
     db.execute("INSERT OR REPLACE INTO clinic_settings VALUES(1,?)", (json.dumps(cfg),))
+
+
+DOCTOR_ACTIONS = frozenset(("allow", "revoke", "approve", "resend", "line"))
+
+
+def live_access(runtime, request):
+    values = request.headers.getlist("x-cabinet-google-access")
+    try:
+        credentials = json.loads((runtime.ROOT / "google-access.json").read_bytes())
+    except FileNotFoundError:
+        if values:
+            return "google", None
+        code = request.headers.get("x-clinic-code", "").encode()
+        return "code", "doctor" if secrets.compare_digest(
+            code, runtime.CODE.read_bytes()
+        ) else None
+    except (OSError, ValueError):
+        return "google", None
+
+    if (
+        not isinstance(credentials, dict)
+        or set(credentials) != {"doctor", "assistant"}
+        or any(
+            not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
+            for value in credentials.values()
+        )
+        or credentials["doctor"] == credentials["assistant"]
+        or len(values) != 1
+    ):
+        return "google", None
+    for role, token in credentials.items():
+        if secrets.compare_digest(values[0].encode(), token.encode()):
+            return "google", role
+    return "google", None
 
 
 def build(runtime):
@@ -183,16 +218,27 @@ def build(runtime):
         )
         return response
 
+    @app.get("/api/session")
+    def session(request: Request):
+        method, role = live_access(runtime, request)
+        return {"method": method, "role": role}
+
     @app.post("/api/{mode}")
     async def api(mode: str, request: Request):
         require(mode in ("simulation", "live"), "Mode inconnu.")
         require(
             request.headers.get("content-type") == "application/json", "JSON attendu."
         )
-        if mode == "live" and not secrets.compare_digest(
-            request.headers.get("x-clinic-code", "").encode(), runtime.CODE.read_bytes()
-        ):
-            raise HTTPException(401, "Code du cabinet incorrect.")
+        role = "doctor"
+        if mode == "live":
+            method, role = live_access(runtime, request)
+            if role is None:
+                detail = (
+                    "Connexion Google requise."
+                    if method == "google"
+                    else "Code du cabinet incorrect."
+                )
+                raise HTTPException(401, detail)
         length = request.headers.get("content-length", "")
         require(
             length.isdigit() and int(length) <= 5_500_000, "Fichiers trop volumineux."
@@ -200,7 +246,12 @@ def build(runtime):
         try:
             data = await request.json()
             require(isinstance(data, dict), "Requête incorrecte.")
-            return await run_in_threadpool(execute, mode == "simulation", data)
+            if role == "assistant" and data.get("action") in DOCTOR_ACTIONS:
+                raise HTTPException(403, "Action réservée au médecin.")
+            result = await run_in_threadpool(execute, mode == "simulation", data)
+            if isinstance(result, dict):
+                result["role"] = role
+            return result
         except sqlite3.IntegrityError:
             raise HTTPException(
                 409, "Numéro, document ou envoi déjà enregistré."

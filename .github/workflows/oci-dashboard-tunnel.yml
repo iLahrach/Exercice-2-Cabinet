@@ -25,6 +25,7 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.OCI_SSH_KNOWN_HOSTS }}
           NGROK_AUTHTOKEN: ${{ secrets.NGROK_AUTHTOKEN }}
           NGROK_ALLOWED_EMAIL: ${{ secrets.NGROK_ALLOWED_EMAIL }}
+          NGROK_ASSISTANT_EMAIL: ${{ secrets.NGROK_ASSISTANT_EMAIL }}
         run: |
           set -euo pipefail
           : "${OCI_HOST:?}" "${OCI_SSH_USER:?}" "${SSH_KEY:?}" "${KNOWN_HOSTS:?}"
@@ -36,7 +37,7 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > "$credentials/known_hosts"
           # Script and credentials travel over verified SSH without appearing in command arguments.
           script=$(base64 -w0 scripts/configure-oci-dashboard-tunnel.sh)
-          printf '%s\n' "$NGROK_AUTHTOKEN" "$NGROK_ALLOWED_EMAIL" |
+          printf '%s\n' "$NGROK_AUTHTOKEN" "$NGROK_ALLOWED_EMAIL" "$NGROK_ASSISTANT_EMAIL" |
             ssh -i "$credentials/key" -p "${OCI_SSH_PORT:-22}" -o BatchMode=yes \
               -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$credentials/known_hosts" \
               -o ConnectTimeout=10 -- "$OCI_SSH_USER@$OCI_HOST" \

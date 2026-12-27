@@ -33,3 +33,11 @@ The cutover masks those two Quadlets, starts the digest-pinned Compose services 
 GitHub Actions uploads the revision's scripts over verified SSH. The host lock serializes Cabinet operations. The script rejects stale workflow run numbers, verifies the baseline, checks disk and architecture, pulls the digest and validates Compose. It replaces only Cabinet's webhook and dashboard, checks image IDs, restart counts, read-only SQLite access and the four endpoints. A failed check restores the previous snapshot. The default disk reserve is 2 GiB.
 
 No zero-downtime guarantee is made. Shared proxy or PIOLET changes require separate owner approval.
+
+## Google sign-in for the Cabinet dashboard
+
+The dashboard tunnel authenticates requests with Google and matches individual email addresses. In the `cabinet-oci-production` GitHub environment, configure `NGROK_ALLOWED_EMAIL` for the doctor, `NGROK_ASSISTANT_EMAIL` for the assistant, and `NGROK_AUTHTOKEN` for the agent. Leave the assistant email unset until the account is known.
+
+Deploy the dashboard version that supports Google roles before running **Configure Cabinet dashboard tunnel** from `main`. The tunnel workflow generates a separate private credential for each role and configures ngrok to add the corresponding credential only after Google sign-in. Cabinet checks this credential on every live API request. The role configuration disables the shared code for live access. Standalone installations without the role configuration still support their loopback code.
+
+Signed-in doctors and assistants can open WhatsApp mode. Authorizing or revoking a prescription, approving a manual send, retrying or resending a prescription, and changing the active Meta line require the doctor role. Verify both roles in separate browser sessions. Use synthetic records if exercising any action that sends WhatsApp messages.
