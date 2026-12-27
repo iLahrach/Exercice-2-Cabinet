@@ -58,6 +58,7 @@ error_log stderr crit;
 events {}
 http {
     access_log off;
+    map_hash_bucket_size 128;
     client_body_temp_path /tmp/client-body;
     proxy_temp_path /tmp/proxy;
     fastcgi_temp_path /tmp/fastcgi;
