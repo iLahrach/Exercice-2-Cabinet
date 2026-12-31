@@ -5,6 +5,7 @@ COPY cloud/requirements.txt cloud/requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt -r cloud/requirements.txt && useradd -u 10001 demo
 COPY whatsapp.py ./
 COPY cabinet_app/*.py cabinet_app/
+COPY cabinet_app/ai/ cabinet_app/ai/
 COPY cabinet_app/clinic_ui/ cabinet_app/clinic_ui/
 COPY cloud/*.py cloud/*.sql cloud/
 USER demo
