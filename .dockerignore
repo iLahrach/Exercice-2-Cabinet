@@ -5,7 +5,10 @@ cabinet_app/*
 !cabinet_app/requirements.txt
 !cabinet_app/requirements-linux-amd64.lock
 !cabinet_app/*.py
+!cabinet_app/ai/
+!cabinet_app/ai/*.py
 cabinet_app/test*.py
+cabinet_app/ai/__pycache__/
 !cabinet_app/config.example.json
 !cabinet_app/fixtures/
 cabinet_app/fixtures/*

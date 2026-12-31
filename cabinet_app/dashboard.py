@@ -6,9 +6,10 @@ import re
 import secrets
 import sqlite3
 import sys
+from collections.abc import Callable
 from contextlib import asynccontextmanager, closing
 from threading import RLock
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
@@ -16,6 +17,9 @@ from fastapi.responses import FileResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from . import cabinet, medical
+from .ai.advisor import build_summary
+from .ai.config import ai_autonomous, ai_enabled
+from .ai.decider import APPROVE, decide_for_report
 from .cabinet import require
 from .service import registry, setup
 from .settings import DATA, HOME, config
@@ -41,7 +45,9 @@ def save(db, cfg):
     db.execute("INSERT OR REPLACE INTO clinic_settings VALUES(1,?)", (json.dumps(cfg),))
 
 
-DOCTOR_ACTIONS = frozenset(("allow", "revoke", "approve", "resend", "line"))
+DOCTOR_ACTIONS = frozenset(
+    ("allow", "revoke", "approve", "resend", "line", "ai_decide")
+)
 
 
 def live_access(runtime, request):
@@ -159,6 +165,38 @@ def build(runtime):
                         (data["record"],),
                     )
                     medical.log(db, row[0], "Bilan classé sans envoi")
+                elif action == "ai_decide":
+                    require(sim, "Simulation uniquement.")
+                    require(ai_autonomous(), "IA autonome désactivée.")
+                    snap = cabinet.snapshot(db, cfg, sim)
+                    decisions = {}
+                    for report in snap.get("reports", []):
+                        if report.get("decision") in (
+                            "Non autorisé",
+                            "À vérifier",
+                            "Nouvelle autorisation requise",
+                        ):
+                            context = (
+                                f"Patient [ID_PATIENT], "
+                                f"décision déterministe: {report.get('decision')}, "
+                                f"texte: rapport #{report.get('id')}"
+                            )
+                            ai_result = decide_for_report(
+                                context,
+                                validate=cast(
+                                    Callable[[str, str], bool],
+                                    lambda d, c, r=report: (
+                                        d != APPROVE or bool(r.get("pid"))
+                                    ),
+                                ),
+                            )
+                            decisions[str(report["id"])] = {
+                                "decision": ai_result.decision,
+                                "reason": ai_result.reason,
+                                "safe": ai_result.safe,
+                                "provider": ai_result.provider,
+                            }
+                    message = f"IA autonome: {len(decisions)} dossier(s) évalué(s)."
                 elif action in ("allow", "revoke", "approve", "resend"):
                     job = cabinet.manage(db, cfg, data)
                 else:
@@ -187,8 +225,33 @@ def build(runtime):
                         if result and result[0] == "failed"
                         else "Envoi incertain. Vérifiez auprès du patient avant tout nouvel essai."
                     )
+            snapshot = cabinet.snapshot(db, cfg, sim)
+            ai_advice = None
+            if ai_enabled():
+                advice = {}
+                for report in snapshot.get("reports", []):
+                    if report.get("decision") in (
+                        "Non autorisé",
+                        "À vérifier",
+                        "Nouvelle autorisation requise",
+                    ):
+                        context = (
+                            f"Patient {report.get('pid')}, "
+                            f"décision: {report.get('decision')}"
+                        )
+                        summary = build_summary(context)
+                        if summary:
+                            advice[report["id"]] = summary
+                if advice:
+                    ai_advice = advice
             db.execute("BEGIN")
-            return dict(cabinet.snapshot(db, cfg, sim), message=message, lines=options)
+            result = dict(snapshot, message=message, lines=options)
+            result["ai_autonomous"] = ai_autonomous()
+            if ai_advice:
+                result["ai_advice"] = ai_advice
+            if "decisions" in locals() and decisions:
+                result["ai_decisions"] = decisions
+            return result
 
     @asynccontextmanager
     async def startup(app):

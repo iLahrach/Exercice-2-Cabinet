@@ -7,7 +7,8 @@ const canAuthorize=()=>sim()||state?.role!=='assistant'
 const icons=[
   '<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6"/>',
   '<path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 11l3 3 5-5"/>',
-  '<path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h5"/>'
+  '<path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h5"/>',
+  '<path d="M12 2L15.09 8.26H20l-5 4.87L15.09 16H12L9.16 13.13 4 16H2l5-4.87L4 8.26H1zM12 15l-4-4h8l-4 4z"/>'
 ]
 function toast(msg){
   $('toast').textContent=msg;$('toast').hidden=false
@@ -64,11 +65,15 @@ function rows(){
 function details(){
   if(!['inbox','versions','sent'].includes(page))return
   const head=`<div class="cardtitle"><h2>${titles[page]}</h2><div>${page==='inbox'?act('filter','',filter?'Tous les bilans':'À examiner'):''}${act('refresh','','Actualiser')}</div></div>`
-  if(page==='inbox') $('details').innerHTML=head+table(['Patient','Réception','Décision','Actions'],state.reports.filter(r=>!filter||review(r)).map(r=>{
+  if(page==='inbox') $('details').innerHTML=head+table(['Patient','Réception','Décision','Conseil IA','Décision IA','Actions'],state.reports.filter(r=>!filter||review(r)).map(r=>{
     const p=patient(r.pid)
     const can=canAuthorize()&&p?.authorized&&!latest(p)
+    const advice=state.ai_advice?.[r.id]
+    const aiDec=state.ai_decisions?.[String(r.id)]
     return `<tr><td><b>${esc(r.pid||'Inconnu')}</b><small>Bilan #${r.id}</small></td><td>${date(r.created)}</td>
-    <td>${badge(r.decision,review(r)?'bad':r.decision==='Traité'?'good':'')}</td><td>
+    <td>${badge(r.decision,review(r)?'bad':r.decision==='Traité'?'good':'')}</td>
+    <td>${advice?`<div class="aiadvice">${esc(advice)}</div>`:'—'}</td>
+    <td>${aiDec?`<div class="aidecision"><b>IA:</b> ${esc(aiDec.decision)}${aiDec.safe?'':' <small>(non appliqué)</small>'}</div> <small>${esc(aiDec.provider)}</small></div>`:'—'}</td><td>
     ${r.stored?act('report',r.id,'PDF'):''}
     ${pending(r)?can?act('approve',r.id,'Examiner et envoyer'):act('manage',r.pid,'Gérer le dossier'):''}
     ${review(r)?act('reject',r.id,'Classer'):''}</td></tr>`
@@ -100,7 +105,7 @@ function render(){
   $('heading').textContent=titles[page]
   $('intro').textContent=sim()?'Données fictives · Les essais restent sur cet ordinateur, sans envoi WhatsApp.':
     'Ligne Meta •••• '+(state.doctor||'').slice(-4)+' · Les envois WhatsApp sont réels.'
-  const stats=[['Patients enregistrés',state.patients.length,'patients'],['Bilans à examiner',state.reports.filter(review).length,'inbox'],[sim()?'Tentatives simulées':'Envois engagés',state.count,'sent']]
+  const stats=[['Patients enregistrés',state.patients.length,'patients'],['Bilans à examiner',state.reports.filter(review).length,'inbox'],[sim()?'Tentatives simulées':'Envois engagés',state.count,'sent'],[state.ai_autonomous?'IA autonome':'IA conseillée',state.ai_autonomous?'auto':'conseil','ia']]
   $('metrics').innerHTML=stats.map(([name,n,to],i)=>`<button class="metric card" data-act="go" data-key="${to}"><div class="icon"><svg viewBox="0 0 24 24">${icons[i]}</svg></div><div><span>${name}</span><strong>${n}</strong></div></button>`).join('')
   $('details').hidden=['patients','journal'].includes(page)
   rows();details()
@@ -182,11 +187,13 @@ function manage(p){
 function transmit(p,r){
   const request=crypto.randomUUID().replaceAll('-','')
   const previous=latest(p), retry=!r&&retryable(previous)?previous.state:null
+  const advice=r?state.ai_advice?.[r.id]:null
   dialog(r?'Examiner le bilan #'+r.id:retry?'Nouvelle tentative':'Renvoyer une copie',
     `<p>Destinataire <strong>${esc(p.id)} · ${sim()?'Boîte simulée':'+'+esc(p.phone)}</strong></p>
      <p>Ordonnance V${p.version} · ${sim()?'Aucun envoi réel':'Envoi WhatsApp réel'}</p>
      ${r?act('report',r.id,'Voir le bilan'):''} ${act('rx',p.rx,'Voir l’ordonnance')}
      ${retry?deliveryInfo(previous):''}
+     ${advice?`<div class="aiadvice">${esc(advice)}</div>`:''}
      ${retry==='uncertain'?'<label><input type="checkbox" required id="risk"> J’ai vérifié auprès du patient et j’accepte le risque de double envoi.</label>':''}
      <label>Motif de la décision<input required id="reason" minlength="3" maxlength="160"></label>
      <label><input type="checkbox" required> Je confirme l’identité, la version et le destinataire.</label>`,
@@ -207,6 +214,7 @@ document.addEventListener('click',async e=>{
     if(a==='resend')transmit(patient(k))
     if(a==='approve'){const r=state.reports.find(r=>r.id===+k);transmit(patient(r.pid),r)}
     if(a==='reject')dialog('Classer le bilan #'+k,'<p>Clôturer sans transmission ?</p>','Classer',()=>update({action:'reject',record:+k}))
+    if(a==='ai_decide')await update({action:'ai_decide'},'simulation','')
     if(['report','rx','chat'].includes(a)){
       const pid=a==='rx'?state.versions.find(v=>v.id===+k).pid:$('sender').value
       const blob=await api({action:'download',kind:a==='report'?'inbox':a,record:+k,id:pid})
@@ -227,6 +235,9 @@ $('run').onsubmit=async e=>{
   }catch(err){fail(err)}finally{button.disabled=false}
 }
 $('reset').onclick=()=>dialog('Nouvelle session','<p>Effacer uniquement les bilans, envois et activités de simulation ? Les dossiers et autorisations seront conservés.</p>','Réinitialiser les essais',()=>update({action:'reset'}))
+$('ai-decide').onclick=async()=>{
+  await update({action:'ai_decide'},'simulation','').catch(fail)
+}
 for(const id of Object.keys(titles))$(id).onclick=()=>go(id)
 $('all').onclick=()=>go('journal')
 $('refresh').onclick=()=>update().catch(fail)

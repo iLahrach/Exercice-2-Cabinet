@@ -34,6 +34,42 @@ variable "graph_version" {
   }
 }
 
+variable "ai_enabled" {
+  description = "Active le pilotage IA des bilans (0 ou 1)."
+  type        = string
+  default     = "0"
+  validation {
+    condition     = can(regex("^[01]$", var.ai_enabled))
+    error_message = "ai_enabled doit être 0 ou 1."
+  }
+}
+
+variable "ai_provider" {
+  description = "Fournisseur IA: mock ou nvidia-nim."
+  type        = string
+  default     = "mock"
+  validation {
+    condition     = can(regex("^(mock|nvidia-nim)$", var.ai_provider))
+    error_message = "Fournisseur IA attendu: mock ou nvidia-nim."
+  }
+}
+
+variable "ai_model" {
+  description = "Modèle IA utilisé par le fournisseur."
+  type        = string
+  default     = "stub-v1"
+}
+
+variable "ai_autonomous" {
+  description = "Active les décisions autonomes de l’IA (0 ou 1)."
+  type        = string
+  default     = "0"
+  validation {
+    condition     = can(regex("^[01]$", var.ai_autonomous))
+    error_message = "ai_autonomous doit être 0 ou 1."
+  }
+}
+
 # Activation explicite après préparation des identifiants SQL et du schéma.
 variable "runtime" {
   type = object({
