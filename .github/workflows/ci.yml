@@ -42,6 +42,7 @@ jobs:
       - name: Standalone integration tests
         run: python -W error:::fastapi.testclient -m coverage run -m unittest discover -s cabinet_app -t . -q
       - run: python -W error:::fastapi.testclient -m coverage run --append -m unittest discover -s tests/standalone -q
+      - run: python -W error:::fastapi.testclient -m coverage run --append -m unittest discover -s tests/ai -q
       - run: python -m coverage report -m --fail-under=78.79
       - run: node --check cabinet_app/clinic_ui/ui.js
       - name: PostgreSQL integration and adapter contract tests

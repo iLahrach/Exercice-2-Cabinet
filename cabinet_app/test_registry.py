@@ -115,6 +115,21 @@ class Clinic(unittest.TestCase):
         self.assertEqual(self.post({"action": "reset"})["count"], 0)
         network.assert_not_called()
 
+    @patch.dict(os.environ, AI_AUTONOMOUS="1", AI_ENABLED="1", AI_PROVIDER="mock")
+    def test_ai_decide_evaluates_pending_reports(self):
+        with closing(sqlite3.connect(clinic.SIM)) as db, db:
+            db.execute(
+                "INSERT INTO inbox(event,pid,sender,line,digest,decision) "
+                "VALUES('evt-ai','P01','+33600000001','1000','digest-ai','Non autorisé')"
+            )
+        result = self.post(dict(action="ai_decide"))
+        self.assertEqual(result["message"], "IA autonome: 1 dossier(s) évalué(s).")
+        self.assertTrue(result["ai_autonomous"])
+        self.assertIn("ai_decisions", result)
+        decided = next(iter(result["ai_decisions"].values()))
+        self.assertEqual(decided["decision"], "reject")
+        self.assertTrue(decided["safe"])
+
     def upload(self, pid):
         return base64.b64encode(
             HOME.joinpath(f"fixtures/ordonnance-{pid}.pdf").read_bytes()

@@ -1,13 +1,19 @@
 """Tests for the optional AI package."""
 
+import os
 import unittest
 from unittest.mock import patch
 
+import cabinet_app.ai.advisor
+import cabinet_app.ai.chat
+import cabinet_app.ai.classifier
 from cabinet_app.ai.advisor import build_summary
+from cabinet_app.ai.chat import answer, get_provider
 from cabinet_app.ai.classifier import classify_with_ai
 from cabinet_app.ai.decider import APPROVE, HOLD, NONE, REJECT, decide_for_report
 from cabinet_app.ai.guardrails import audit, strip_identifiers
 from cabinet_app.ai.mock import MockProvider
+from cabinet_app.ai.nim import NVIDIANIMProvider
 
 
 class GuardrailsTests(unittest.TestCase):
@@ -101,6 +107,31 @@ class ClassifierTests(unittest.TestCase):
         ):
             self.assertIsNone(classify_with_ai("ordonnance P01"))
 
+    def test_unknown_provider_returns_none(self):
+        with (
+            patch("cabinet_app.ai.classifier.ai_enabled", return_value=True),
+            patch("cabinet_app.ai.classifier.ai_provider", return_value="inconnu"),
+        ):
+            self.assertIsNone(classify_with_ai("ordonnance P01"))
+
+    def test_get_provider_disabled_returns_none(self):
+        with patch("cabinet_app.ai.classifier.ai_enabled", return_value=False):
+            self.assertIsNone(get_provider())
+
+    def test_get_provider_init_failure_returns_none(self):
+        class FailingProvider:
+            def __init__(self):
+                raise RuntimeError("boom")
+
+        with (
+            patch("cabinet_app.ai.classifier.ai_enabled", return_value=True),
+            patch("cabinet_app.ai.classifier.ai_provider", return_value="mock"),
+            patch.dict(cabinet_app.ai.classifier._PROVIDERS, {"mock": FailingProvider}),
+        ):
+            from cabinet_app.ai.classifier import get_provider
+
+            self.assertIsNone(get_provider())
+
 
 class AdvisorTests(unittest.TestCase):
     def test_disabled_returns_none(self):
@@ -188,6 +219,45 @@ class AdvisorTests(unittest.TestCase):
         )
         self.assertIn("confirmation", result.lower())
 
+    def test_unknown_provider_returns_none(self):
+        with (
+            patch("cabinet_app.ai.advisor.ai_enabled", return_value=True),
+            patch("cabinet_app.ai.advisor.ai_provider", return_value="inconnu"),
+        ):
+            from cabinet_app.ai.advisor import get_provider
+
+            self.assertIsNone(get_provider())
+
+    def test_build_summary_provider_raises_returns_none(self):
+        class FailingProvider:
+            def summarize(self, context):
+                raise RuntimeError("down")
+
+        with patch(
+            "cabinet_app.ai.advisor.get_provider", return_value=FailingProvider()
+        ):
+            self.assertIsNone(build_summary("contexte"))
+
+    def test_get_provider_disabled_returns_none(self):
+        with patch("cabinet_app.ai.advisor.ai_enabled", return_value=False):
+            from cabinet_app.ai.advisor import get_provider
+
+            self.assertIsNone(get_provider())
+
+    def test_get_provider_init_failure_returns_none(self):
+        class FailingProvider:
+            def __init__(self):
+                raise RuntimeError("boom")
+
+        with (
+            patch("cabinet_app.ai.advisor.ai_enabled", return_value=True),
+            patch("cabinet_app.ai.advisor.ai_provider", return_value="mock"),
+            patch.dict(cabinet_app.ai.advisor._PROVIDERS, {"mock": FailingProvider}),
+        ):
+            from cabinet_app.ai.advisor import get_provider
+
+            self.assertIsNone(get_provider())
+
 
 class DeciderTests(unittest.TestCase):
     def test_disabled_returns_none(self):
@@ -266,6 +336,166 @@ class DeciderTests(unittest.TestCase):
         result = decide_for_report("Patient P01, décision: Validé")
         self.assertNotIn("P01", str(result))
         self.assertNotIn("bilan", str(result).lower())
+
+    def test_disable_ai_autonomous_false_ai_disabled(self):
+        with patch("cabinet_app.ai.decider.ai_autonomous", return_value=False):
+            result = decide_for_report(
+                "Patient [ID_PATIENT], décision déterministe: Non autorisé, texte: bilan P01",
+                validate=lambda d, c: True,
+            )
+            self.assertEqual(result.decision, NONE)
+            self.assertTrue(result.safe)
+
+
+class ChatTests(unittest.TestCase):
+    def test_answer_disabled_returns_none(self):
+        with patch.dict(os.environ, {"AI_ENABLED": "0"}, clear=False):
+            self.assertIsNone(answer("question", "context"))
+
+    def test_get_provider_mock_when_enabled(self):
+        with patch.dict(
+            os.environ, {"AI_ENABLED": "1", "AI_PROVIDER": "mock"}, clear=False
+        ):
+            import importlib
+
+            import cabinet_app.ai.config as cfg
+
+            importlib.reload(cfg)
+            self.assertTrue(cfg.ai_enabled())
+            provider = get_provider()
+            self.assertIsInstance(provider, MockProvider)
+
+    def test_answer_returns_summary_when_enabled(self):
+        with patch.dict(
+            os.environ, {"AI_ENABLED": "1", "AI_PROVIDER": "mock"}, clear=False
+        ):
+            result = answer(
+                "Question sur P01", "Contexte: Patient P01, décision: À vérifier"
+            )
+            self.assertIsNotNone(result)
+            self.assertNotIn("P01", result)
+
+    def test_answer_strips_identifiers(self):
+        with patch.dict(
+            os.environ, {"AI_ENABLED": "1", "AI_PROVIDER": "mock"}, clear=False
+        ):
+            result = answer("Question sur P01", "Contexte quelconque")
+            self.assertIsNotNone(result)
+            self.assertNotIn("P01", result)
+
+    def test_unknown_provider_returns_none(self):
+        with (
+            patch("cabinet_app.ai.chat.ai_enabled", return_value=True),
+            patch("cabinet_app.ai.chat.ai_provider", return_value="inconnu"),
+        ):
+            self.assertIsNone(get_provider())
+
+    def test_answer_provider_raises_returns_none(self):
+        class FailingProvider:
+            def summarize(self, context):
+                raise RuntimeError("down")
+
+        with patch("cabinet_app.ai.chat.get_provider", return_value=FailingProvider()):
+            self.assertIsNone(answer("question", "context"))
+
+    def test_get_provider_disabled_returns_none(self):
+        with patch("cabinet_app.ai.chat.ai_enabled", return_value=False):
+            self.assertIsNone(get_provider())
+
+    def test_get_provider_init_failure_returns_none(self):
+        class FailingProvider:
+            def __init__(self):
+                raise RuntimeError("boom")
+
+        with (
+            patch("cabinet_app.ai.chat.ai_enabled", return_value=True),
+            patch("cabinet_app.ai.chat.ai_provider", return_value="mock"),
+            patch.dict(cabinet_app.ai.chat._PROVIDERS, {"mock": FailingProvider}),
+        ):
+            self.assertIsNone(get_provider())
+
+
+class NIMTests(unittest.TestCase):
+    def test_init_raises_without_api_key(self):
+        with patch.dict(os.environ, {"NVIDIA_API_KEY": ""}, clear=False):
+            with self.assertRaises(ValueError):
+                NVIDIANIMProvider()
+
+    def test_headers_with_api_key(self):
+        with patch.dict(os.environ, {"NVIDIA_API_KEY": "test-key-123"}, clear=False):
+            provider = NVIDIANIMProvider()
+            headers = provider._headers()
+            self.assertEqual(headers["Authorization"], "Bearer test-key-123")
+            self.assertEqual(headers["Content-Type"], "application/json")
+
+    @patch("cabinet_app.ai.nim.httpx.Client")
+    def test_classify_posts_and_returns_label(self, mock_client):
+        with patch.dict(os.environ, {"NVIDIA_API_KEY": "test-key-123"}, clear=False):
+            provider = NVIDIANIMProvider()
+            mock_resp = (
+                mock_client.return_value.__enter__.return_value.post.return_value
+            )
+            mock_resp.raise_for_status.return_value = None
+            mock_resp.json.return_value = {
+                "choices": [{"message": {"content": "ordonnance"}}]
+            }
+            result = provider.classify("ordonnance médicale")
+            self.assertEqual(result, "ordonnance")
+            mock_client.return_value.__enter__.return_value.post.assert_called_once()
+
+    @patch("cabinet_app.ai.nim.httpx.Client")
+    def test_summarize_returns_summary(self, mock_client):
+        with patch.dict(os.environ, {"NVIDIA_API_KEY": "test-key-123"}, clear=False):
+            provider = NVIDIANIMProvider()
+            mock_resp = (
+                mock_client.return_value.__enter__.return_value.post.return_value
+            )
+            mock_resp.raise_for_status.return_value = None
+            mock_resp.json.return_value = {
+                "choices": [{"message": {"content": "Résumé du bilan"}}]
+            }
+            result = provider.summarize("Contexte bilan de laboratoire")
+            self.assertEqual(result, "Résumé du bilan")
+
+    @patch("cabinet_app.ai.nim.httpx.Client")
+    def test_decide_returns_approve(self, mock_client):
+        with patch.dict(os.environ, {"NVIDIA_API_KEY": "test-key-123"}, clear=False):
+            provider = NVIDIANIMProvider()
+            mock_resp = (
+                mock_client.return_value.__enter__.return_value.post.return_value
+            )
+            mock_resp.raise_for_status.return_value = None
+            mock_resp.json.return_value = {
+                "choices": [{"message": {"content": "approve"}}]
+            }
+            result = provider.decide(
+                "Patient [ID_PATIENT], décision déterministe: Validé, texte: bilan de laboratoire"
+            )
+            self.assertEqual(result, "approve")
+
+    @patch("cabinet_app.ai.nim.httpx.Client")
+    def test_decide_returns_none_on_unparsable(self, mock_client):
+        with patch.dict(os.environ, {"NVIDIA_API_KEY": "test-key-123"}, clear=False):
+            provider = NVIDIANIMProvider()
+            mock_resp = (
+                mock_client.return_value.__enter__.return_value.post.return_value
+            )
+            mock_resp.raise_for_status.return_value = None
+            mock_resp.json.return_value = {
+                "choices": [{"message": {"content": "maybe"}}]
+            }
+            result = provider.decide("quelque chose")
+            self.assertEqual(result, "none")
+
+    @patch("cabinet_app.ai.nim.httpx.Client")
+    def test_decide_returns_none_on_error(self, mock_client):
+        with patch.dict(os.environ, {"NVIDIA_API_KEY": "test-key-123"}, clear=False):
+            provider = NVIDIANIMProvider()
+            mock_client.return_value.__enter__.return_value.post.side_effect = (
+                Exception("network down")
+            )
+            result = provider.decide("quelque chose")
+            self.assertEqual(result, "none")
 
 
 if __name__ == "__main__":
