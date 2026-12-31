@@ -64,6 +64,8 @@ python -m unittest discover -s cabinet_app -t . -v
 
 Sur Linux ou macOS, remplacer la ligne d’activation par `source .venv/bin/activate`.
 
+Pour les contrôles d’ingénierie et l’index de contexte Python, consulter le [guide de la plateforme](docs/engineering-platform.md) et la [carte du dépôt](.agents/context/repository-map.md).
+
 ## Essayer le simulateur
 
 Lancer `python -m cabinet_app.dashboard` puis ouvrir http://127.0.0.1:8791/ en mode **Simulation**. Le code local se trouve dans `cabinet_app/.private/acces.txt`. Garder cette interface sur la machine locale.

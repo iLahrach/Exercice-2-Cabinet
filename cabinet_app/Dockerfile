@@ -9,6 +9,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 RUN apk upgrade --no-cache && /usr/local/bin/python -m pip uninstall -y pip && rm -rf /usr/local/lib/python3.13/ensurepip && adduser -D -u 10001 demo
 COPY whatsapp.py ./
 COPY cabinet_app/*.py cabinet_app/
+COPY cabinet_app/ai/ cabinet_app/ai/
 COPY cabinet_app/config.example.json cabinet_app/
 COPY cabinet_app/fixtures/*.pdf cabinet_app/fixtures/
 COPY cabinet_app/clinic_ui/ cabinet_app/clinic_ui/

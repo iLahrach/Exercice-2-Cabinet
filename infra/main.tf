@@ -8,19 +8,22 @@ locals {
       "VERIFY_TOKEN"             = "VERIFY_TOKEN",
       "META_APP_SECRET"          = "META_APP_SECRET",
       "WHATSAPP_PHONE_NUMBER_ID" = "LINE",
-      "DISPATCH_DSN"             = "INBOX_DSN"
+      "DISPATCH_DSN"             = "INBOX_DSN",
+      "NVIDIA_API_KEY"           = "NVIDIA_API_KEY"
     },
     "dispatch" = {
       "DISPATCH_DSN"             = "WORK_DSN",
       "WHATSAPP_TOKEN"           = "WHATSAPP_TOKEN",
-      "WHATSAPP_PHONE_NUMBER_ID" = "LINE"
+      "WHATSAPP_PHONE_NUMBER_ID" = "LINE",
+      "NVIDIA_API_KEY"           = "NVIDIA_API_KEY"
     },
     "publisher" = {
       "DISPATCH_DSN" = "PUBLISH_DSN"
     },
     "portal" = {
       "DISPATCH_DSN"             = "ADMIN_DSN",
-      "WHATSAPP_PHONE_NUMBER_ID" = "LINE"
+      "WHATSAPP_PHONE_NUMBER_ID" = "LINE",
+      "NVIDIA_API_KEY"           = "NVIDIA_API_KEY"
     }
   }
   secret_names = toset(flatten([for bindings in values(local.service_secrets) : values(bindings)]))
@@ -91,7 +94,18 @@ resource "google_cloud_run_v2_service" "component" {
         mount_path = "/cloudsql"
       }
       dynamic "env" {
-        for_each = merge({ SQL_CONNECTION = local.connection, DOMAIN = each.key, GRAPH_VERSION = var.graph_version }, each.key == "webhook" ? {} : { RX_BUCKET = google_storage_bucket.prescriptions.name })
+        for_each = merge(
+          {
+            SQL_CONNECTION = local.connection
+            DOMAIN         = each.key
+            GRAPH_VERSION  = var.graph_version
+            AI_ENABLED     = var.ai_enabled
+            AI_PROVIDER    = var.ai_provider
+            AI_MODEL       = var.ai_model
+            AI_AUTONOMOUS  = var.ai_autonomous
+          },
+          each.key == "webhook" ? {} : { RX_BUCKET = google_storage_bucket.prescriptions.name }
+        )
         content {
           name  = env.key
           value = env.value
