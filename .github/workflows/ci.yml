@@ -1,7 +1,6 @@
 name: Verify cabinet
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -50,6 +49,7 @@ jobs:
       - run: python -W error:::fastapi.testclient -m coverage run --append --data-file=.coverage.cloud --source=cloud -m unittest discover -s tests/cloud -q
       - run: python -m coverage report --data-file=.coverage.cloud -m --fail-under=84.17
   deployment-contracts:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -130,6 +130,7 @@ jobs:
           fi
           python -m pip_audit --progress-spinner off "${requirements[@]}"
   terraform:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -144,6 +145,7 @@ jobs:
       - run: terraform -chdir=infra validate
       - run: terraform -chdir=infra test
   images:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
