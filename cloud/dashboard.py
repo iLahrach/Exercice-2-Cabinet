@@ -1,9 +1,7 @@
 """Private Cloud Run service. Authentication is enforced by Cloud Run IAM."""
 
 import os
-from collections.abc import Callable
 from pathlib import Path
-from typing import cast
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -11,8 +9,7 @@ from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
 from cabinet_app import cabinet, medical
-from cabinet_app.ai.config import ai_autonomous
-from cabinet_app.ai.decider import APPROVE, decide_for_report
+from cabinet_app.ai.config import ai_enabled
 from cabinet_app.cabinet import require
 from cloud import pipeline, transport
 from cloud.db import connect
@@ -64,7 +61,11 @@ def execute(data):
     cfg = {"doctor": line}
     action = data.get("action", "list")
     message = ""
-    decisions = None
+    if action == "ai_decide":
+        require(ai_enabled(), "Conseil IA désactivé.")
+        with connect("dispatch") as db, db:
+            snapshot = cabinet.snapshot(db, cfg, False)
+        return cabinet.review_advice(snapshot, data.get("record"))
     with connect("dispatch") as db, db:
         if action not in ("download", "list"):
             db.execute("SELECT pg_advisory_xact_lock(hashtextextended('cabinet',1))")
@@ -78,7 +79,7 @@ def execute(data):
         elif action == "reject":
             row = db.execute(
                 """UPDATE inbox SET decision='Rejeté' WHERE id=? AND decision IN
-                ('Non autorisé','À vérifier','Nouvelle autorisation requise','Expéditeur inconnu','Bilan non conforme')
+                ('Non autorisé','hold','À vérifier','Nouvelle autorisation requise','Expéditeur inconnu','Bilan non conforme')
                 RETURNING pid""",
                 (data["record"],),
             ).fetchone()
@@ -93,42 +94,10 @@ def execute(data):
                     db, event, line + ":" + phone, {"line": line, "manual": True}
                 )
                 message = "Décision enregistrée. En attente du traitement."
-        elif action == "ai_decide":
-            require(ai_autonomous(), "IA autonome désactivée.")
-            snap = cabinet.snapshot(db, cfg, False)
-            decisions = {}
-            for report in snap.get("reports", []):
-                if report.get("decision") in (
-                    "Non autorisé",
-                    "À vérifier",
-                    "Nouvelle autorisation requise",
-                ):
-                    context = (
-                        f"Patient [ID_PATIENT], décision déterministe: {report.get('decision')}, "
-                        f"texte: rapport #{report.get('id')}"
-                    )
-                    ai_result = decide_for_report(
-                        context,
-                        validate=cast(
-                            Callable[[str, str], bool],
-                            lambda d, c, r=report: d != APPROVE or bool(r.get("pid")),
-                        ),
-                    )
-                    decisions[str(report["id"])] = {
-                        "decision": ai_result.decision,
-                        "reason": ai_result.reason,
-                        "safe": ai_result.safe,
-                        "provider": ai_result.provider,
-                    }
-            message = f"IA autonome: {len(decisions)} dossier(s) évalué(s)."
         else:
             require(action == "list", "Action inconnue.")
         snap = cabinet.snapshot(db, cfg, False)
-        result = dict(snap, message=message)
-        result["ai_autonomous"] = ai_autonomous()
-        if decisions:
-            result["ai_decisions"] = decisions
-        return result
+        return dict(snap, message=message, ai_enabled=ai_enabled(), ai_autonomous=False)
 
 
 @app.post("/api/live")

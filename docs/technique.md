@@ -61,6 +61,12 @@ Sur Windows, fournir le chemin du dossier bin de PostgreSQL au script si pg_conf
 
 **Validation automatisée.** Les 16 scénarios locaux et les 7 scénarios cloud couvrent notamment les notifications incomplètes, les erreurs de ligne, la révocation et la vérification après renouvellement. Les cinq scénarios Terraform simulent le fournisseur Google. Les tests Docker vérifient les images locale et cloud sans réseau à l’exécution. Consulter le [guide des contrôles qualité](engineering-platform.md#local-validation) et [les résultats par révision](https://github.com/iLahrach/Exercice-2-Cabinet/actions/workflows/ci.yml).
 
+### Conseil IA pour les bilans à examiner
+
+`AI_ENABLED=1` affiche une action de conseil dans la liste **Bilans à examiner** sur les tableaux de bord autonome et cloud. Le conseil est demandé pour un seul bilan et reste affiché dans la session tant que son état reste identique. Le fournisseur ne reçoit qu’un motif de revue prédéfini. Le texte du PDF, les identifiants et les coordonnées restent dans Cabinet.
+
+La réception du bilan, l’autorisation et la transmission suivent les règles déterministes existantes. La demande d’un conseil n’écrit aucune décision dans le dossier et ne met aucun message en file. Le traitement de réception n’appelle aucun fournisseur. Si le conseil est indisponible, la revue manuelle reste accessible. L’ancien réglage `AI_AUTONOMOUS` est encore accepté dans les configurations existantes et n’active plus de décision automatique.
+
 ### Recette WhatsApp réelle sur la version autonome
 
 Le test a utilisé des documents fictifs. Meta a transmis un identifiant utilisateur sans numéro de téléphone. Le patient a répondu au code reçu sur le numéro inscrit. Le cabinet a ensuite traité quatre documents dans la même conversation.

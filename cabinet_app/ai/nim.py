@@ -62,9 +62,10 @@ class NVIDIANIMProvider:
                 {
                     "role": "system",
                     "content": (
-                        "Provide a brief plain-language summary of this medical "
-                        "report for doctor review. Include any risk flags. Do not "
-                        "make transmission or delivery decisions."
+                        "Explain the supplied workflow reason in French and suggest "
+                        "one administrative check for the doctor. Use only the "
+                        "supplied facts. Do not infer medical findings or recommend "
+                        "authorization, rejection, or transmission."
                     ),
                 },
                 {"role": "user", "content": context[:3000]},

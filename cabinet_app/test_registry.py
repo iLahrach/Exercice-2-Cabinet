@@ -118,17 +118,17 @@ class Clinic(unittest.TestCase):
     @patch.dict(os.environ, AI_AUTONOMOUS="1", AI_ENABLED="1", AI_PROVIDER="mock")
     def test_ai_decide_evaluates_pending_reports(self):
         with closing(sqlite3.connect(clinic.SIM)) as db, db:
-            db.execute(
+            record = db.execute(
                 "INSERT INTO inbox(event,pid,sender,line,digest,decision) "
-                "VALUES('evt-ai','P01','+33600000001','1000','digest-ai','Non autorisé')"
-            )
-        result = self.post(dict(action="ai_decide"))
-        self.assertEqual(result["message"], "IA autonome: 1 dossier(s) évalué(s).")
-        self.assertTrue(result["ai_autonomous"])
-        self.assertIn("ai_decisions", result)
-        decided = next(iter(result["ai_decisions"].values()))
-        self.assertEqual(decided["decision"], "reject")
-        self.assertTrue(decided["safe"])
+                "VALUES('evt-ai','P01','+33600000001','1000','digest-ai','Non autorisé') "
+                "RETURNING id"
+            ).fetchone()[0]
+        result = self.post(dict(action="ai_decide", record=record))
+        self.assertFalse(result["ai_autonomous"])
+        self.assertIn(str(record), result["ai_advice"])
+        self.assertTrue(result["reports"][0]["review_required"])
+        self.assertEqual(result["reports"][0]["decision"], "Non autorisé")
+        self.assertEqual(result["deliveries"], [])
 
     def upload(self, pid):
         return base64.b64encode(

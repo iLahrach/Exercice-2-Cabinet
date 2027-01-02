@@ -46,7 +46,7 @@ const esc=escapeText
 let busy=0, page='patients', filter=false, seq=0
 const titles={patients:'Suivi des ordonnances',inbox:'Bilans reçus',versions:'Ordonnances',sent:'Historique des envois',journal:'Journal des activités'}
 const pending=r=>['Non autorisé','À vérifier','Nouvelle autorisation requise'].includes(r.decision)
-const review=r=>pending(r)||['Expéditeur inconnu','Bilan non conforme'].includes(r.decision)
+const review=r=>r.review_required===true
 const date=t=>t?new Date(t.replace(' ','T')+'Z').toLocaleString('fr-FR'):'Importé'
 const status=s=>({accepted:sim()?'Remise simulée':'Accepté par Meta',pending:'En attente',queued:'En file',sending:'En cours',uncertain:'Incertain',ignored:'Bloqué',delivered:'Livré',sent:'Envoyé',read:'Lu',failed:'Échec'})[s]||'—'
 const patient=id=>state.patients.find(p=>p.id===id)
@@ -65,15 +65,14 @@ function rows(){
 function details(){
   if(!['inbox','versions','sent'].includes(page))return
   const head=`<div class="cardtitle"><h2>${titles[page]}</h2><div>${page==='inbox'?act('filter','',filter?'Tous les bilans':'À examiner'):''}${act('refresh','','Actualiser')}</div></div>`
-  if(page==='inbox') $('details').innerHTML=head+table(['Patient','Réception','Décision','Conseil IA','Décision IA','Actions'],state.reports.filter(r=>!filter||review(r)).map(r=>{
+  if(page==='inbox') $('details').innerHTML=head+table(['Patient','Réception','Décision','Conseil IA','Actions'],state.reports.filter(r=>!filter||review(r)).map(r=>{
     const p=patient(r.pid)
     const can=canAuthorize()&&p?.authorized&&!latest(p)
     const advice=state.ai_advice?.[r.id]
-    const aiDec=state.ai_decisions?.[String(r.id)]
     return `<tr><td><b>${esc(r.pid||'Inconnu')}</b><small>Bilan #${r.id}</small></td><td>${date(r.created)}</td>
     <td>${badge(r.decision,review(r)?'bad':r.decision==='Traité'?'good':'')}</td>
     <td>${advice?`<div class="aiadvice">${esc(advice)}</div>`:'—'}</td>
-    <td>${aiDec?`<div class="aidecision"><b>IA:</b> ${esc(aiDec.decision)}${aiDec.safe?'':' <small>(non appliqué)</small>'}</div> <small>${esc(aiDec.provider)}</small></div>`:'—'}</td><td>
+    <td>${state.ai_enabled&&review(r)&&canAuthorize()?act('ai_decide',r.id,'Demander un conseil'):''}
     ${r.stored?act('report',r.id,'PDF'):''}
     ${pending(r)?can?act('approve',r.id,'Examiner et envoyer'):act('manage',r.pid,'Gérer le dossier'):''}
     ${review(r)?act('reject',r.id,'Classer'):''}</td></tr>`
@@ -105,7 +104,7 @@ function render(){
   $('heading').textContent=titles[page]
   $('intro').textContent=sim()?'Données fictives · Les essais restent sur cet ordinateur, sans envoi WhatsApp.':
     'Ligne Meta •••• '+(state.doctor||'').slice(-4)+' · Les envois WhatsApp sont réels.'
-  const stats=[['Patients enregistrés',state.patients.length,'patients'],['Bilans à examiner',state.reports.filter(review).length,'inbox'],[sim()?'Tentatives simulées':'Envois engagés',state.count,'sent'],[state.ai_autonomous?'IA autonome':'IA conseillée',state.ai_autonomous?'auto':'conseil','ia']]
+  const stats=[['Patients enregistrés',state.patients.length,'patients'],['Bilans à examiner',state.reports.filter(review).length,'inbox'],[sim()?'Tentatives simulées':'Envois engagés',state.count,'sent']]
   $('metrics').innerHTML=stats.map(([name,n,to],i)=>`<button class="metric card" data-act="go" data-key="${to}"><div class="icon"><svg viewBox="0 0 24 24">${icons[i]}</svg></div><div><span>${name}</span><strong>${n}</strong></div></button>`).join('')
   $('details').hidden=['patients','journal'].includes(page)
   rows();details()
@@ -125,6 +124,19 @@ function render(){
   $('all').hidden=page==='journal';$('logtitle').textContent=page==='journal'?'100 dernières activités':'Dernières activités'
   $('activity').innerHTML=state.logs.slice(0,page==='journal'?100:5).map(([t,p,a,s])=>`<div class="activity"><b>${esc(p)}</b><span>${esc(a)}</span>${s?badge(status(s)):''}<time>${date(t)}</time></div>`).join('')||'<div class="empty">Aucune activité.</div>'
 }
+function keepAdvice(previous,next){
+  const advice={}
+  if(next.ai_enabled){
+    for(const report of next.reports.filter(review)){
+      const old=previous?.reports.find(r=>r.id===report.id)
+      if(old&&old.fingerprint===report.fingerprint&&old.decision===report.decision&&old.created===report.created){
+        const summary=previous.ai_advice?.[report.id]
+        if(summary)advice[report.id]=summary
+      }
+    }
+  }
+  return {...next,ai_advice:{...advice,...next.ai_advice}}
+}
 async function update(body={},target=mode,key=code){
   const id=++seq
   let next
@@ -132,7 +144,8 @@ async function update(body={},target=mode,key=code){
   try{next=await api(body,target,key)}finally{busy--}
   if(id!==seq)return
   if(target!==mode){$('search').value='';$('file').value='';page='patients';filter=false}
-  mode=target;code=key;state=next
+  state=keepAdvice(target===mode&&body.action!=='reset'?state:null,next)
+  mode=target;code=key
   if(['approve','resend'].includes(body.action))page='sent'
   render()
   $('result').textContent=''
@@ -214,7 +227,11 @@ document.addEventListener('click',async e=>{
     if(a==='resend')transmit(patient(k))
     if(a==='approve'){const r=state.reports.find(r=>r.id===+k);transmit(patient(r.pid),r)}
     if(a==='reject')dialog('Classer le bilan #'+k,'<p>Clôturer sans transmission ?</p>','Classer',()=>update({action:'reject',record:+k}))
-    if(a==='ai_decide')await update({action:'ai_decide'},'simulation','')
+    if(a==='ai_decide'){
+      button.disabled=true
+      try{await update({action:'ai_decide',record:+k})}
+      finally{button.disabled=false}
+    }
     if(['report','rx','chat'].includes(a)){
       const pid=a==='rx'?state.versions.find(v=>v.id===+k).pid:$('sender').value
       const blob=await api({action:'download',kind:a==='report'?'inbox':a,record:+k,id:pid})
@@ -235,9 +252,6 @@ $('run').onsubmit=async e=>{
   }catch(err){fail(err)}finally{button.disabled=false}
 }
 $('reset').onclick=()=>dialog('Nouvelle session','<p>Effacer uniquement les bilans, envois et activités de simulation ? Les dossiers et autorisations seront conservés.</p>','Réinitialiser les essais',()=>update({action:'reset'}))
-$('ai-decide').onclick=async()=>{
-  await update({action:'ai_decide'},'simulation','').catch(fail)
-}
 for(const id of Object.keys(titles))$(id).onclick=()=>go(id)
 $('all').onclick=()=>go('journal')
 $('refresh').onclick=()=>update().catch(fail)
@@ -277,7 +291,7 @@ setInterval(async()=>{
     if(token!==seq||$('dialog').open||sim())return
     if(JSON.stringify(next.deliveries)!==JSON.stringify(state.deliveries)||
        JSON.stringify(next.logs)!==JSON.stringify(state.logs)){
-      state=next
+      state=keepAdvice(state,next)
       render()
     }
   }catch{toast('Actualisation impossible. Vérifiez la connexion au cabinet.')}

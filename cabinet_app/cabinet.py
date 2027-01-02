@@ -11,6 +11,7 @@ import httpx
 from fastapi import HTTPException, Response
 
 from . import medical
+from .ai.advisor import REVIEW_REASONS, advise_review
 from .service import handle
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -53,6 +54,8 @@ def snapshot(db, cfg, sim):
         """SELECT id,pid,decision,created, pdf IS NOT NULL AS stored,
         substr(digest,1,12) AS fingerprint FROM inbox ORDER BY id DESC""",
     )
+    for report in records:
+        report["review_required"] = report["decision"] in REVIEW_REASONS
     versions = query(
         db,
         "SELECT id,pid,version,created,substr(digest,1,12) AS fingerprint FROM rx ORDER BY id DESC",
@@ -84,6 +87,23 @@ def snapshot(db, cfg, sim):
         versions=versions,
         deliveries=sends,
         samples=sorted(f.name for f in FIXTURES.glob("bilan-*.pdf")) if sim else [],
+    )
+
+
+def review_advice(snapshot, record):
+    require(type(record) is int, "Sélectionnez un bilan à examiner.")
+    report = next((item for item in snapshot["reports"] if item["id"] == record), None)
+    if report is None or report["decision"] not in REVIEW_REASONS:
+        raise HTTPException(400, "Ce bilan ne requiert plus de revue.")
+    advice = advise_review(report["decision"])
+    return dict(
+        snapshot,
+        ai_enabled=True,
+        ai_autonomous=False,
+        ai_advice={str(record): advice} if advice else {},
+        message="Conseil disponible."
+        if advice
+        else "Conseil indisponible. La revue manuelle reste possible.",
     )
 
 
